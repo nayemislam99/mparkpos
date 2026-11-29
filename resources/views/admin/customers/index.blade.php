@@ -1,4 +1,4 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.customer_list') . ' | ' . config('app.name', 'Micro POS'))
 
@@ -57,20 +57,6 @@
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         {{-- Top Summary Metric Cards --}}
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4">
@@ -142,7 +128,7 @@
                         <div class="row g-3 align-items-end">
                             <div class="col-12 col-md-2">
                                 <label class="form-label fw-semibold small mb-1" for="customerBranch">{{ __('messages.table_branch') }}</label>
-                                <select id="customerBranch" class="form-select form-select-sm dt-filter" data-filter-key="branch_id">
+                                <select id="customerBranch" class="form-select form-select-sm dt-filter select2" data-filter-key="branch_id">
                                     <option value="">{{ __('messages.all_branches') }}</option>
                                     @foreach ($branches as $branch)
                                         <option value="{{ $branch->id }}">{{ $branch->name }}</option>
@@ -151,7 +137,7 @@
                             </div>
                             <div class="col-12 col-md-2">
                                 <label class="form-label fw-semibold small mb-1" for="customerTypeFilter">{{ __('messages.customer_type') }}</label>
-                                <select id="customerTypeFilter" class="form-select form-select-sm dt-filter" data-filter-key="customer_type">
+                                <select id="customerTypeFilter" class="form-select form-select-sm dt-filter select2" data-filter-key="customer_type">
                                     <option value="">{{ __('messages.all_customer_types') }}</option>
                                     @foreach ($customerTypes as $typeKey => $typeLabel)
                                         <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
@@ -160,7 +146,7 @@
                             </div>
                             <div class="col-12 col-md-2">
                                 <label class="form-label fw-semibold small mb-1" for="customerActive">{{ __('messages.table_status') }}</label>
-                                <select id="customerActive" class="form-select form-select-sm dt-filter" data-filter-key="is_active">
+                                <select id="customerActive" class="form-select form-select-sm dt-filter select2" data-filter-key="is_active">
                                     <option value="">{{ __('messages.all_statuses') }}</option>
                                     <option value="1">{{ __('messages.active') }}</option>
                                     <option value="0">{{ __('messages.inactive') }}</option>
@@ -262,7 +248,7 @@
                         <label for="collectMethodSelect" class="form-label fw-semibold">
                             {{ __('messages.payment_method') }} <span class="text-danger">*</span>
                         </label>
-                        <select id="collectMethodSelect" name="method" class="form-select" required>
+                        <select id="collectMethodSelect" name="method" class="form-select select2" required>
                             <option value="cash" selected>{{ __('messages.method_cash') }}</option>
                             <option value="bkash">bKash</option>
                             <option value="nagad">Nagad</option>

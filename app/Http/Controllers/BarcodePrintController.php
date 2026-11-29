@@ -24,7 +24,7 @@ class BarcodePrintController extends Controller
         abort_unless($user->can('products.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-        $branches = Branch::where('company_id', $company->id)->where('is_active', true)->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
         return view('admin.barcodes.print', compact('company', 'branches'));
     }
@@ -48,6 +48,10 @@ class BarcodePrintController extends Controller
             'items.*.price' => ['required', 'numeric', 'min:0'],
             'items.*.lot' => ['nullable', 'string', 'max:60'],
         ]);
+
+        if ($user->isBranchUser() && $user->branch_id) {
+            $validated['branch_id'] = $user->branch_id;
+        }
 
         foreach ($validated['items'] as $item) {
             BarcodePrintLog::create([
@@ -77,13 +81,17 @@ class BarcodePrintController extends Controller
         abort_unless($user->can('products.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-        $branches = Branch::where('company_id', $company->id)->get();
-        $users = User::where('company_id', $company->id)->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
+        $users = User::where('company_id', $company->id)
+            ->when($user->isBranchUser() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->get();
 
         $fromDate = $request->query('from_date', now()->subDays(30)->toDateString());
         $toDate = $request->query('to_date', now()->toDateString());
         $search = trim((string) $request->query('q', ''));
-        $branchId = $request->query('branch_id');
+        $branchId = $user->isBranchUser() && $user->branch_id
+            ? $user->branch_id
+            : $request->query('branch_id');
         $printedById = $request->query('printed_by');
         $variantOnly = $request->boolean('variant_only');
 

@@ -14,7 +14,11 @@
     customerName: "",
     customerPhone: "",
     customerDue: 0,
+    customerAdvance: 0,
+    customerDueLimit: 0,
     products: [],
+    allCategories: [],
+    allBrands: [],
     activeCategory: "",
     activeBrand: "",
     productView: "grid",
@@ -29,6 +33,11 @@
     customerTimer: null,
     customerSearchSequence: 0,
     lastReceipt: null,
+    storeInfo: null,
+    branchInfo: null,
+    userName: "",
+    paperWidth: localStorage.getItem("pos_paper_width") || "80mm",
+    autoPrint: localStorage.getItem("pos_auto_print") === "true",
   };
   const urls = {
     context: root.dataset.contextUrl,
@@ -112,6 +121,12 @@
     const context = await request(`${urls.context}${params.size ? `?${params}` : ""}`);
     state.companyId = Number(context.company.id);
     state.branchId = Number(context.branch_id);
+    state.storeInfo = context.company || null;
+    state.branchInfo = context.branch || null;
+    state.userName = context.user?.name || "";
+    setPaperWidth(state.paperWidth);
+    const autoPrintCheck = $("#posAutoPrintCheck");
+    if (autoPrintCheck) autoPrintCheck.checked = state.autoPrint;
 
     if (Array.isArray(context.companies) && context.companies.length) {
       $("#posCompanyField").hidden = false;
@@ -127,6 +142,18 @@
     state.canDiscount = Boolean(context.permissions?.discount);
     state.canCreateCustomer = Boolean(context.permissions?.create_customer);
     state.canCollectDue = Boolean(context.permissions?.collect_due);
+    state.allCategories = Array.isArray(context.categories) ? context.categories : [];
+    state.allBrands = Array.isArray(context.brands) ? context.brands : [];
+
+    const categoryFilter = $("#posCategoryFilter");
+    categoryFilter.innerHTML = `<option value="">All categories</option>${state.allCategories.map((c) =>
+      `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+    ).join("")}`;
+    const brandFilter = $("#posBrandFilter");
+    brandFilter.innerHTML = `<option value="">All brands</option>${state.allBrands.map((b) =>
+      `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`
+    ).join("")}`;
+
     $("#posNewCustomer").hidden = !state.canCreateCustomer;
     $("#posDueButton").hidden = !state.canCollectDue;
     if (!state.canDiscount) {
@@ -138,7 +165,11 @@
 
   async function loadProducts(term = "") {
     const sequence = ++state.productSearchSequence;
-    const query = tenantQuery({ q: term });
+    const query = tenantQuery({
+      q: term,
+      category_id: state.activeCategory || undefined,
+      brand: state.activeBrand || undefined,
+    });
     const result = await request(`${urls.products}?${query}`);
     if (sequence !== state.productSearchSequence || $("#posProductSearch").value.trim() !== term.trim()) return;
     state.products = result.data;
@@ -147,26 +178,7 @@
 
   function renderProducts() {
     const grid = $("#posProductGrid");
-    const categories = [...new Set(state.products.map((product) => product.category).filter(Boolean))].sort();
-    const brands = [...new Set(state.products.map((product) => product.brand).filter(Boolean))].sort();
-    const categoryFilter = $("#posCategoryFilter");
-    const brandFilter = $("#posBrandFilter");
-    const categoryValue = state.activeCategory;
-    const brandValue = state.activeBrand;
-    categoryFilter.innerHTML = `<option value="">All categories</option>${categories.map((category) =>
-      `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`
-    ).join("")}`;
-    brandFilter.innerHTML = `<option value="">All brands</option>${brands.map((brand) =>
-      `<option value="${escapeHtml(brand)}">${escapeHtml(brand)}</option>`
-    ).join("")}`;
-    if (!categories.includes(categoryValue)) state.activeCategory = "";
-    if (!brands.includes(brandValue)) state.activeBrand = "";
-    categoryFilter.value = state.activeCategory;
-    brandFilter.value = state.activeBrand;
-    const products = state.products.filter((product) =>
-      (!state.activeCategory || product.category === state.activeCategory)
-      && (!state.activeBrand || product.brand === state.activeBrand)
-    );
+    const products = state.products;
     $("#posResultCount").textContent = `${products.length} ${products.length === 1 ? "product" : "products"}`;
     $("#posProductsEmpty").hidden = products.length > 0;
     $("#posClearProductSearch").hidden = !$("#posProductSearch").value;
@@ -283,7 +295,11 @@
     let remainingNonCash = totals().grandTotal;
     state.payments.forEach((payment) => {
       if (payment.method === "cash") return;
-      const adjustedAmount = Math.min(Number(payment.amount) || 0, remainingNonCash);
+      let maxAllowed = remainingNonCash;
+      if (payment.method === "advance") {
+        maxAllowed = Math.min(state.customerAdvance, remainingNonCash);
+      }
+      const adjustedAmount = Math.min(Number(payment.amount) || 0, maxAllowed);
       remainingNonCash = Math.max(0, remainingNonCash - adjustedAmount);
       if (adjustedAmount !== Number(payment.amount)) {
         payment.amount = adjustedAmount;
@@ -293,8 +309,15 @@
     });
     const summary = totals();
     const walkIn = !state.customerId;
-    $("#posDueHint").textContent = walkIn ? "Walk-in · full payment" : "Partial payment available";
-    $("#posDueHint").classList.toggle("is-partial", !walkIn);
+    if (walkIn) {
+      $("#posDueHint").textContent = "Walk-in · full payment";
+      $("#posDueHint").classList.remove("is-partial");
+    } else {
+      $("#posDueHint").textContent = summary.due > 0
+        ? `Partial payment · ${amount(summary.due)} will be due`
+        : "Paid in full";
+      $("#posDueHint").classList.add("is-partial");
+    }
     $("#posSubtotal").textContent = amount(summary.subtotal);
     $("#posLineDiscount").textContent = `− ${amount(summary.lineDiscount)}`;
     $("#posGrandTotal").textContent = amount(summary.grandTotal);
@@ -304,17 +327,27 @@
     $("#posChangeWrap").hidden = summary.change <= 0;
     $("#posCheckout").disabled = cart.size === 0 || summary.grandTotal <= 0 || state.busy || (walkIn && summary.due > 0);
     document.querySelectorAll("[data-payment-method]").forEach((button) => {
-      const alreadyAdded = state.payments.some((payment) => payment.method === button.dataset.paymentMethod);
-      button.disabled = cart.size === 0 || alreadyAdded || summary.due <= 0;
+      const method = button.dataset.paymentMethod;
+      const alreadyAdded = state.payments.some((payment) => payment.method === method);
+      let cannotAdd = cart.size === 0 || alreadyAdded || summary.due <= 0;
+      if (method === "advance") {
+        cannotAdd = cannotAdd || !state.customerId || state.customerAdvance <= 0;
+      }
+      button.disabled = cannotAdd;
     });
     document.querySelectorAll(".pos-payment-amount").forEach((input) => {
       const payment = state.payments.find((entry) => entry.id === Number(input.dataset.paymentId));
-      const otherNonCashPayments = state.payments
-        .filter((entry) => entry !== payment && entry.method !== "cash")
-        .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
-      input.max = payment?.method === "cash"
-        ? "999999999"
-        : Math.max(0, summary.grandTotal - otherNonCashPayments).toFixed(2);
+      if (!payment) return;
+      if (payment.method === "cash") {
+        input.max = "999999999";
+      } else if (payment.method === "advance") {
+        input.max = String(state.customerAdvance);
+      } else {
+        const otherNonCash = state.payments
+          .filter((entry) => entry !== payment && entry.method !== "cash")
+          .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+        input.max = Math.max(0, summary.grandTotal - otherNonCash).toFixed(2);
+      }
       input.readOnly = walkIn;
     });
   }
@@ -325,7 +358,7 @@
       list.innerHTML = `<span class="pos-payment-empty">Choose a method above to add a payment.</span>`;
       return;
     }
-    const labels = { cash: "Cash", card: "Card", mobile_banking: "Mobile" };
+    const labels = { cash: "Cash", card: "Card", mobile_banking: "Mobile", advance: "Advance" };
     list.innerHTML = state.payments.map((payment) => `
       <div class="pos-payment-line" data-payment-id="${payment.id}">
         <strong>${labels[payment.method]}</strong>
@@ -345,14 +378,23 @@
     if (state.payments.some((payment) => payment.method === method)) return;
     const summary = totals();
     if (summary.due <= 0) return;
+    let initialAmount = summary.due;
+    if (method === "advance") {
+      initialAmount = Math.min(state.customerAdvance, summary.due);
+      if (initialAmount <= 0) {
+        showNotice("Customer has no advance balance available.");
+        return;
+      }
+    }
     state.payments.push({
       id: ++state.paymentSequence,
       method,
-      amount: summary.due,
+      amount: initialAmount,
       reference: "",
     });
     renderPaymentList();
-    $("#posPaymentList").querySelector(`.pos-payment-amount[data-payment-id="${state.paymentSequence}"]`).focus();
+    const input = $("#posPaymentList").querySelector(`.pos-payment-amount[data-payment-id="${state.paymentSequence}"]`);
+    if (input) input.focus();
   }
 
   function resetCustomer() {
@@ -361,6 +403,8 @@
     state.customerName = "";
     state.customerPhone = "";
     state.customerDue = 0;
+    state.customerAdvance = 0;
+    state.customerDueLimit = 0;
     state.payments = [];
     renderPaymentList();
     $("#posCustomerSearch").value = "";
@@ -378,12 +422,17 @@
         <strong><i class="bi bi-person-walking me-1"></i>Walk-in customer</strong>
         <span>No credit or invoice due</span>
       </button>
-      ${result.data.map((customer) =>
-        `<button type="button" data-customer-id="${customer.id}" data-name="${escapeHtml(customer.name)}" data-phone="${escapeHtml(customer.phone || "")}" data-due="${Number(customer.outstanding_due) || 0}">
-        <strong>${escapeHtml(customer.name)}</strong><span>${escapeHtml(customer.phone || customer.email || "")}</span>
-        ${Number(customer.outstanding_due) > 0 ? `<em>Invoice due ${amount(customer.outstanding_due)}</em>` : ""}
-      </button>`
-      ).join("") || `<div class="pos-customer-no-results">No registered customers found.</div>`}`;
+      ${result.data.map((customer) => {
+        const due = Number(customer.outstanding_due) || 0;
+        const advance = Number(customer.advance_balance) || 0;
+        const limit = Number(customer.due_limit) || 0;
+        return `<button type="button" data-customer-id="${customer.id}" data-name="${escapeHtml(customer.name)}" data-phone="${escapeHtml(customer.phone || "")}" data-due="${due}" data-advance="${advance}" data-limit="${limit}">
+          <strong>${escapeHtml(customer.name)}</strong><span>${escapeHtml(customer.phone || customer.email || "")}</span>
+          ${due > 0 ? `<em class="text-danger">Due: ${amount(due)}</em>` : ""}
+          ${advance > 0 ? `<em class="text-success">Advance: ${amount(advance)}</em>` : ""}
+          ${limit > 0 ? `<small class="text-muted">Limit: ${amount(limit)}</small>` : ""}
+        </button>`;
+      }).join("") || `<div class="pos-customer-no-results">No registered customers found.</div>`}`;
     results.hidden = false;
   }
 
@@ -398,9 +447,23 @@
     }
     $("#posCustomerResults").hidden = true;
     $("#posCustomerDue").hidden = !state.customerId;
-    $("#posCustomerDue").textContent = state.customerId
-      ? `Outstanding invoice balance: ${amount(state.customerDue)} · Not applied to this sale`
-      : "";
+    if (state.customerId) {
+      let info = `Previous due: ${amount(state.customerDue)}`;
+      if (state.customerAdvance > 0) info += ` · Available advance: ${amount(state.customerAdvance)}`;
+      if (state.customerDueLimit > 0) info += ` · Credit limit: ${amount(state.customerDueLimit)}`;
+      $("#posCustomerDue").textContent = info;
+    } else {
+      $("#posCustomerDue").textContent = "";
+    }
+    const advanceRow = $("#posCustomerAdvanceRow");
+    if (advanceRow) {
+      advanceRow.hidden = !state.customerId || state.customerAdvance <= 0;
+      $("#posCustomerAdvanceSummary").textContent = amount(state.customerAdvance);
+    }
+    const advanceBtn = $("#posAdvanceMethodBtn");
+    if (advanceBtn) {
+      advanceBtn.hidden = !state.customerId || state.customerAdvance <= 0;
+    }
     $("#posDueButton").disabled = !state.customerId || state.customerDue <= 0 || !state.canCollectDue;
     renderCart();
   }
@@ -412,6 +475,8 @@
     state.customerName = customer?.name || "";
     state.customerPhone = customer?.phone || "";
     state.customerDue = Number(customer?.outstanding_due ?? customer?.due ?? 0);
+    state.customerAdvance = Number(customer?.advance_balance ?? customer?.advance ?? 0);
+    state.customerDueLimit = Number(customer?.due_limit ?? customer?.limit ?? 0);
     renderPaymentList();
     updateCustomerSelection();
   }
@@ -468,19 +533,165 @@
     }
   }
 
+  function setPaperWidth(width) {
+    state.paperWidth = width;
+    localStorage.setItem("pos_paper_width", width);
+    const body = $("#posReceiptBody");
+    const paper = $("#posThermalReceipt");
+    if (body) {
+      body.classList.remove("paper-58mm", "paper-80mm");
+      body.classList.add(`paper-${width}`);
+    }
+    if (paper) {
+      paper.classList.remove("paper-58mm", "paper-80mm");
+      paper.classList.add(`paper-${width}`);
+    }
+    document.querySelectorAll("[data-paper]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.paper === width);
+    });
+  }
+
+  function openReceiptDrawer() {
+    const drawer = $("#posReceiptDrawer");
+    const backdrop = $("#posReceiptBackdrop");
+    if (!drawer || !backdrop) return;
+    backdrop.hidden = false;
+    drawer.hidden = false;
+    // Force browser reflow so CSS transition executes smoothly
+    void drawer.offsetWidth;
+    drawer.classList.add("is-open");
+    document.body.classList.add("pos-modal-open");
+
+    // Auto print if enabled
+    if (state.autoPrint) {
+      window.setTimeout(() => {
+        window.print();
+      }, 400);
+    }
+  }
+
+  function closeReceiptDrawer() {
+    const drawer = $("#posReceiptDrawer");
+    const backdrop = $("#posReceiptBackdrop");
+    if (!drawer || !backdrop) return;
+    drawer.classList.remove("is-open");
+    window.setTimeout(() => {
+      drawer.hidden = true;
+      backdrop.hidden = true;
+      document.body.classList.remove("pos-modal-open");
+    }, 280);
+  }
+
   function renderReceipt(data) {
     const sale = data.sale;
-    state.lastReceipt = { sale, items: data.items, payments: data.payments, change: data.change };
-    const paymentLabels = { cash: "Cash", card: "Card", mobile_banking: "Mobile" };
-    $("#posReceiptInvoice").textContent = `${sale.invoice_number} · ${sale.customer_name}`;
-    $("#posReceiptTotals").innerHTML = `
-      <div><span>Total</span><strong>${amount(sale.grand_total)}</strong></div>
-      <div><span>Paid</span><strong>${amount(sale.paid_total)}</strong></div>
-      <div><span>Due on this invoice</span><strong>${amount(sale.due_total)}</strong></div>
-      ${Number(data.change) > 0 ? `<div><span>Change</span><strong>${amount(data.change)}</strong></div>` : ""}
-      ${data.payments.map((payment) => `<div><span>${paymentLabels[payment.method]}</span><strong>${amount(payment.amount)}</strong></div>`).join("")}
-      <div class="pos-receipt-items">${data.items.map((item) => `<span>${escapeHtml(item.product_name)} × ${item.quantity}<b>${amount(item.line_total)}</b></span>`).join("")}</div>`;
-    openModal("#posReceiptModal");
+    state.lastReceipt = { sale, items: data.items, payments: data.payments, change: data.change, customer: data.customer };
+
+    // Header store details
+    const storeName = state.storeInfo?.trade_name || state.storeInfo?.name || "Micro POS";
+    const storeTagline = (state.storeInfo?.trade_name && state.storeInfo?.name && state.storeInfo.name !== state.storeInfo.trade_name) ? state.storeInfo.name : "";
+    const branchName = state.branchInfo?.name ? `Branch: ${state.branchInfo.name}` : "";
+    const contactParts = [
+      state.branchInfo?.phone || state.storeInfo?.phone,
+      state.branchInfo?.address || state.storeInfo?.address,
+    ].filter(Boolean);
+    const binNo = state.branchInfo?.branch_bin ? `BIN: ${state.branchInfo.branch_bin}` : (state.storeInfo?.bin ? `BIN: ${state.storeInfo.bin}` : "");
+
+    $("#thermalStoreName").textContent = storeName;
+    $("#thermalStoreTagline").textContent = storeTagline;
+    $("#thermalStoreBranch").textContent = branchName;
+    $("#thermalStoreContact").textContent = contactParts.join(" • ");
+    $("#thermalStoreBin").textContent = binNo;
+
+    // Meta details
+    $("#thermalInvoiceNo").textContent = sale.invoice_number;
+    const saleDate = sale.sold_at ? new Date(sale.sold_at) : new Date();
+    $("#thermalDate").textContent = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true,
+    }).format(saleDate);
+    $("#thermalCashier").textContent = state.userName || "Admin";
+    const customerText = sale.customer_id
+      ? `${sale.customer_name}${sale.customer_phone ? ` · ${sale.customer_phone}` : ""}`
+      : "Walk-in Customer";
+    $("#thermalCustomer").textContent = customerText;
+
+    // Items table
+    $("#thermalItems").innerHTML = data.items.map((item) => {
+      const qty = Number(item.quantity);
+      const price = Number(item.unit_price);
+      const total = Number(item.line_total);
+      const discount = Number(item.discount_total || 0);
+      return `<tr>
+        <td class="thermal-col-item">
+          <div class="thermal-item-title">${escapeHtml(item.product_name)}</div>
+          ${discount > 0 ? `<div class="thermal-item-sub">Disc: −${amount(discount)}</div>` : ""}
+        </td>
+        <td class="thermal-col-qty text-center">${qty}</td>
+        <td class="thermal-col-price text-end">${money.format(price)}</td>
+        <td class="thermal-col-total text-end"><strong>${money.format(total)}</strong></td>
+      </tr>`;
+    }).join("");
+
+    // Totals
+    const subtotal = Number(sale.subtotal) || 0;
+    const discount = (Number(sale.line_discount_total) || 0) + (Number(sale.order_discount_total) || 0);
+    const grandTotal = Number(sale.grand_total) || 0;
+    const paidTotal = Number(sale.paid_total) || 0;
+    const dueTotal = Number(sale.due_total) || 0;
+    const change = Number(data.change) || 0;
+
+    $("#thermalSubtotal").textContent = amount(subtotal);
+    const discountRow = $("#thermalDiscountRow");
+    if (discountRow) {
+      discountRow.hidden = discount <= 0;
+      $("#thermalDiscount").textContent = `− ${amount(discount)}`;
+    }
+    $("#thermalGrandTotal").textContent = amount(grandTotal);
+    $("#thermalPaidTotal").textContent = amount(paidTotal);
+
+    // Payments breakdown
+    const paymentLabels = { cash: "Cash", card: "Card", mobile_banking: "Mobile", advance: "Advance" };
+    $("#thermalPayments").innerHTML = data.payments.map((p) =>
+      `<div><span>• ${paymentLabels[p.method] || p.method}:</span><strong>${amount(p.amount)}</strong></div>`
+    ).join("");
+
+    // Change
+    const changeRow = $("#thermalChangeRow");
+    if (changeRow) {
+      changeRow.hidden = change <= 0;
+      $("#thermalChange").textContent = amount(change);
+    }
+
+    // Due on this invoice
+    const dueRow = $("#thermalDueRow");
+    if (dueRow) {
+      dueRow.hidden = dueTotal <= 0;
+      $("#thermalDueTotal").textContent = amount(dueTotal);
+    }
+
+    // Customer previous due and total outstanding
+    const prevDueRow = $("#thermalPrevDueRow");
+    const totalDueRow = $("#thermalTotalOutstandingRow");
+    if (data.customer) {
+      const totalCustDue = Number(data.customer.outstanding_due) || 0;
+      const prevDue = Math.max(0, totalCustDue - dueTotal);
+      if (prevDueRow) {
+        prevDueRow.hidden = prevDue <= 0;
+        $("#thermalPrevDue").textContent = amount(prevDue);
+      }
+      if (totalDueRow) {
+        totalDueRow.hidden = totalCustDue <= 0;
+        $("#thermalTotalOutstanding").textContent = amount(totalCustDue);
+      }
+    } else {
+      if (prevDueRow) prevDueRow.hidden = true;
+      if (totalDueRow) totalDueRow.hidden = true;
+    }
+
+    // Barcode text
+    $("#thermalBarcodeText").textContent = sale.invoice_number;
+
+    // Open Left Drawer
+    openReceiptDrawer();
   }
 
   async function submitCheckout() {
@@ -520,9 +731,11 @@
       $("#posOrderDiscount").value = 0;
       renderCart();
       await loadProducts($("#posProductSearch").value);
-      if (state.customerId) {
-        const result = await request(`${urls.customers}?${tenantQuery({ q: state.customerName })}`);
-        const updatedCustomer = result.data.find((customer) => Number(customer.id) === state.customerId);
+      if (result.data.customer) {
+        chooseCustomer(result.data.customer);
+      } else if (state.customerId) {
+        const res = await request(`${urls.customers}?${tenantQuery({ q: state.customerName })}`);
+        const updatedCustomer = res.data.find((customer) => Number(customer.id) === state.customerId);
         if (updatedCustomer) chooseCustomer(updatedCustomer);
       }
       renderReceipt(result.data);
@@ -558,11 +771,11 @@
     });
     $("#posCategoryFilter").addEventListener("change", (event) => {
       state.activeCategory = event.target.value;
-      renderProducts();
+      loadProducts($("#posProductSearch").value.trim());
     });
     $("#posBrandFilter").addEventListener("change", (event) => {
       state.activeBrand = event.target.value;
-      renderProducts();
+      loadProducts($("#posProductSearch").value.trim());
     });
     $("#posGridView").addEventListener("click", () => {
       state.productView = "grid";
@@ -658,6 +871,8 @@
         name: button.dataset.name,
         phone: button.dataset.phone,
         due: button.dataset.due,
+        advance: button.dataset.advance,
+        limit: button.dataset.limit,
       });
     });
     document.addEventListener("click", (event) => {
@@ -794,11 +1009,40 @@
         if (event.target === backdrop) closeModal(`#${backdrop.id}`);
       });
     });
-    $("#posNewSale").addEventListener("click", () => {
-      closeModal("#posReceiptModal");
+    // Receipt Drawer Controls
+    document.querySelectorAll("[data-paper]").forEach((btn) => {
+      btn.addEventListener("click", () => setPaperWidth(btn.dataset.paper));
+    });
+
+    const autoPrintCheck = $("#posAutoPrintCheck");
+    if (autoPrintCheck) {
+      autoPrintCheck.addEventListener("change", (e) => {
+        state.autoPrint = e.target.checked;
+        localStorage.setItem("pos_auto_print", String(e.target.checked));
+      });
+    }
+
+    $("#posCloseReceiptDrawer")?.addEventListener("click", closeReceiptDrawer);
+    $("#posReceiptBackdrop")?.addEventListener("click", closeReceiptDrawer);
+    $("#posNewSale")?.addEventListener("click", () => {
+      closeReceiptDrawer();
       $("#posProductSearch").focus();
     });
-    $("#posPrintReceipt").addEventListener("click", () => window.print());
+    $("#posPrintReceipt")?.addEventListener("click", () => window.print());
+    $("#posPrintThermalSecondary")?.addEventListener("click", () => window.print());
+
+    document.addEventListener("keydown", (event) => {
+      const drawer = $("#posReceiptDrawer");
+      if (drawer && !drawer.hidden && drawer.classList.contains("is-open")) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeReceiptDrawer();
+        } else if ((event.ctrlKey || event.metaKey) && (event.key === "p" || event.key === "P")) {
+          event.preventDefault();
+          window.print();
+        }
+      }
+    });
   }
 
   bindEvents();

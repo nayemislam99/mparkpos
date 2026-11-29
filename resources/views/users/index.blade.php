@@ -1,24 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.user_management') . ' | ' . config('app.name', 'Micro POS'))
 
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
             <div class="card-header bg-transparent border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
@@ -42,7 +28,7 @@
                         <div class="row g-3 align-items-end">
                             <div class="col-12 col-md-3">
                                 <label class="form-label fw-semibold small mb-1" for="userRole">{{ __('messages.table_role') }}</label>
-                                <select id="userRole" class="form-select form-select-sm dt-filter" data-filter-key="type">
+                                <select id="userRole" class="form-select form-select-sm dt-filter select2" data-filter-key="type">
                                     <option value="">{{ __('messages.all_roles') }}</option>
                                     @foreach ($roles as $roleKey => $details)
                                         <option value="{{ $roleKey }}">{{ $details['label'] }}</option>
@@ -51,7 +37,7 @@
                             </div>
                             <div class="col-12 col-md-3">
                                 <label class="form-label fw-semibold small mb-1" for="userActive">{{ __('messages.table_status') }}</label>
-                                <select id="userActive" class="form-select form-select-sm dt-filter" data-filter-key="is_active">
+                                <select id="userActive" class="form-select form-select-sm dt-filter select2" data-filter-key="is_active">
                                     <option value="">{{ __('messages.all_statuses') }}</option>
                                     <option value="1">{{ __('messages.active') }}</option>
                                     <option value="0">{{ __('messages.inactive') }}</option>

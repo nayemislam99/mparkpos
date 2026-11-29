@@ -1,4 +1,4 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.add_new_user') . ' | ' . config('app.name', 'Micro POS'))
 
@@ -104,7 +104,7 @@
                             </label>
                             <select id="userRoleSelect"
                                     name="type"
-                                    class="form-select @error('type') is-invalid @enderror"
+                                    class="form-select select2 @error('type') is-invalid @enderror"
                                     required>
                                 <option value="">{{ __('messages.select_role_placeholder') }}</option>
                                 @foreach ($roles as $roleKey => $roleData)
@@ -125,7 +125,7 @@
                             </label>
                             <select id="userBranchSelect"
                                     name="branch_id"
-                                    class="form-select @error('branch_id') is-invalid @enderror">
+                                    class="form-select select2 @error('branch_id') is-invalid @enderror">
                                 <option value="">{{ __('messages.select_branch_placeholder') }}</option>
                                 @foreach ($branches as $branch)
                                     <option value="{{ $branch->id }}" {{ (string) old('branch_id') === (string) $branch->id ? 'selected' : '' }}>

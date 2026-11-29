@@ -251,5 +251,399 @@ table.dataTable.collapsed > tbody > tr > td.dtr-control:before {
     border-color: #f03e3e !important;
 }
 
+/* ==========================================================================
+   Select2 Global Theme & Dark Mode Integration
+   ========================================================================== */
+.select2-container--bootstrap-5 .select2-selection {
+    min-height: 38px;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.5;
+    border-radius: 0.375rem;
+    border: 1px solid var(--cui-border-color, #ced4da);
+    background-color: var(--cui-body-bg, #ffffff);
+    color: var(--cui-body-color, #212529);
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.select2-container--bootstrap-5.select2-container--sm .select2-selection,
+.form-select-sm + .select2-container--bootstrap-5 .select2-selection {
+    min-height: 31px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+    border-radius: 0.25rem;
+}
+
+.select2-container--bootstrap-5.select2-container--focus .select2-selection,
+.select2-container--bootstrap-5.select2-container--open .select2-selection {
+    border-color: rgba(210, 1, 1, 0.6) !important;
+    box-shadow: 0 0 0 0.2rem rgba(210, 1, 1, 0.2) !important;
+}
+
+.select2-container--bootstrap-5 .select2-dropdown {
+    border-color: var(--cui-border-color, #ced4da);
+    border-radius: 0.375rem;
+    background-color: var(--cui-body-bg, #ffffff);
+    color: var(--cui-body-color, #212529);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    z-index: 9999;
+}
+
+.select2-container--bootstrap-5 .select2-dropdown .select2-search .select2-search__field {
+    border-radius: 0.25rem;
+    border: 1px solid var(--cui-border-color, #ced4da);
+    font-size: 0.875rem;
+    padding: 0.375rem 0.75rem;
+}
+
+.select2-container--bootstrap-5 .select2-dropdown .select2-search .select2-search__field:focus {
+    border-color: rgba(210, 1, 1, 0.6);
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(210, 1, 1, 0.2);
+}
+
+.select2-container--bootstrap-5 .select2-results__option--highlighted {
+    background-color: var(--pos-brand-primary, #d20101) !important;
+    color: #ffffff !important;
+}
+
+.select2-container--bootstrap-5 .select2-results__option--selected {
+    background-color: rgba(210, 1, 1, 0.15);
+    color: var(--pos-brand-primary, #d20101);
+    font-weight: 600;
+}
+
+/* Select2 Dark Mode Styles */
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-selection {
+    background-color: #161922 !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8fafc !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+    color: #f8fafc !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown {
+    background-color: #1e222d !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8fafc !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown .select2-search .select2-search__field {
+    background-color: #161922 !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8fafc !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-results__option {
+    color: #cbd5e1 !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-results__option--highlighted {
+    background-color: var(--pos-brand-primary, #e62323) !important;
+    color: #ffffff !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-results__option--selected {
+    background-color: rgba(230, 35, 35, 0.25) !important;
+    color: #ffffff !important;
+}
+
+[data-coreui-theme="dark"] .select2-container--bootstrap-5 .select2-selection__clear {
+    color: #94a3b8 !important;
+}
+
+/* Ensure select2 dropdown is always visible over modals */
+.modal .select2-container--bootstrap-5 {
+    z-index: 1060;
+}
+
+/* Select2 inside Bootstrap 5 input-group */
+.input-group > .select2-container--bootstrap-5 {
+    flex: 1 1 auto;
+    width: 1% !important;
+}
+.input-group > span:first-child + .select2-container--bootstrap-5 .select2-selection {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+/* Sidebar Tenant Widget Responsive Display */
+.sidebar.sidebar-narrow-unfoldable:not(:hover) .sidebar-tenant-card-full,
+.sidebar.sidebar-narrow-unfoldable:not(:hover) .sidebar-tenant-bottom {
+    display: none !important;
+}
+.sidebar.sidebar-narrow-unfoldable:not(:hover) .sidebar-tenant-narrow {
+    display: block !important;
+}
+
+/* ==========================================================================
+   Custom Bulletproof Toggle Switch (for DataTables and Status Controls)
+   ========================================================================== */
+.pos-toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 22px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.pos-toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+
+.pos-toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #cbd5e1;
+    transition: all 0.25s ease-in-out;
+    border-radius: 22px;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.pos-toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 16px;
+    width: 16px;
+    left: 2px;
+    bottom: 2px;
+    background-color: #ffffff;
+    transition: all 0.25s ease-in-out;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.pos-toggle-switch input:checked + .pos-toggle-slider {
+    background-color: #10b981 !important; /* Emerald Green */
+    border-color: #059669 !important;
+}
+
+.pos-toggle-switch input:checked + .pos-toggle-slider:before {
+    transform: translateX(22px);
+}
+
+.pos-toggle-switch input:focus + .pos-toggle-slider {
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+[data-coreui-theme="dark"] .pos-toggle-slider {
+    background-color: #334155;
+    border-color: #475569;
+}
+
+[data-coreui-theme="dark"] .pos-toggle-switch input:checked + .pos-toggle-slider {
+    background-color: #10b981 !important;
+}
+
+/* ==========================================================================
+   Fix CoreUI 5 / Bootstrap 5 collision with Toastr (prevents blank/white toast)
+   ========================================================================== */
+#toast-container > .toast {
+    opacity: 1 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
+    border-radius: 8px !important;
+    padding: 14px 16px 14px 48px !important;
+    font-size: 0.88rem !important;
+}
+
+#toast-container > .toast-success {
+    background-color: #10b981 !important;
+    color: #ffffff !important;
+}
+
+#toast-container > .toast-error {
+    background-color: #ef4444 !important;
+    color: #ffffff !important;
+}
+
+#toast-container > .toast-info {
+    background-color: #0284c7 !important;
+    color: #ffffff !important;
+}
+
+#toast-container > .toast-warning {
+    background-color: #f59e0b !important;
+    color: #ffffff !important;
+}
+
+#toast-container .toast-message {
+    color: #ffffff !important;
+    font-weight: 500 !important;
+}
+
+#toast-container .toast-title {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+/* ==========================================================================
+   Stock In / Purchase & Universal Product Search Styles
+   ========================================================================== */
+.pos-search-card {
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+}
+
+.pos-search-input-wrapper {
+    position: relative;
+}
+
+.pos-search-input-wrapper .pos-search-input {
+    border-radius: 8px;
+    border: 1.5px solid #93c5fd;
+    padding: 10px 14px;
+    font-size: 0.95rem;
+    transition: all 0.2s ease;
+}
+
+.pos-search-input-wrapper .pos-search-input:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+.pos-universal-search-dropdown {
+    scrollbar-width: thin;
+    border-color: #cbd5e1 !important;
+}
+
+.pos-search-item {
+    cursor: pointer;
+    border-bottom: 1px solid #f1f5f9 !important;
+    transition: background-color 0.15s ease;
+}
+
+.pos-search-item:hover,
+.pos-search-item.active {
+    background-color: #eff6ff !important;
+}
+
+/* Purchase Type Toggle Buttons */
+.pos-type-pill {
+    padding: 7px 18px;
+    border-radius: 20px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    border: 1.5px solid #cbd5e1;
+    background-color: #fff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pos-type-pill:hover {
+    border-color: #94a3b8;
+    background-color: #f8fafc;
+}
+
+.pos-type-pill.active {
+    border-color: #d20101;
+    background-color: #fee2e2;
+    color: #b50000;
+}
+
+/* Summary Counter Blocks */
+.pos-stat-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 18px;
+    min-width: 140px;
+}
+
+.pos-stat-card .pos-stat-label {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    margin-bottom: 2px;
+}
+
+.pos-stat-card .pos-stat-val {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+/* Branch / Godown Pills (Matching image: Godowns, Shopno, Warehouse, etc.) */
+.pos-branch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    border: 1.5px solid;
+    cursor: pointer;
+    background: #fff;
+    transition: all 0.2s ease;
+    user-select: none;
+}
+
+.pos-branch-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08);
+}
+
+.pos-branch-pill.pill-blue { border-color: #3b82f6; color: #1d4ed8; }
+.pos-branch-pill.pill-blue.active { background: #dbeafe; }
+
+.pos-branch-pill.pill-purple { border-color: #8b5cf6; color: #6d28d9; }
+.pos-branch-pill.pill-purple.active { background: #ede9fe; }
+
+.pos-branch-pill.pill-orange { border-color: #f97316; color: #c2410c; }
+.pos-branch-pill.pill-orange.active { background: #ffedd5; }
+
+.pos-branch-pill.pill-teal { border-color: #14b8a6; color: #0f766e; }
+.pos-branch-pill.pill-teal.active { background: #ccfbf1; }
+
+.pos-branch-pill.pill-pink { border-color: #ec4899; color: #be185d; }
+.pos-branch-pill.pill-pink.active { background: #fce7f3; }
+
+.pos-branch-pill.pill-cyan { border-color: #06b6d4; color: #0e7490; }
+.pos-branch-pill.pill-cyan.active { background: #cffafe; }
+
+/* Cart Table Empty State */
+.pos-cart-empty {
+    padding: 60px 20px;
+    text-align: center;
+    background: #fafafa;
+    border-radius: 8px;
+    border: 1px dashed #cbd5e1;
+}
+
+.pos-cart-empty h5 {
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+}
+
+.pos-cart-empty p {
+    color: #64748b;
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+
+
+
+
 
 

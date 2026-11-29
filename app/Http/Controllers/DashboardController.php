@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Pos\TenantContext;
 use Carbon\Carbon;
@@ -25,14 +26,15 @@ class DashboardController extends Controller
         abort_unless($user->can('dashboard.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
-        $selectedBranchId = $request->query('branch_id');
+        // Branch-restricted users (e.g. cashier, branch manager) can only view their assigned branch data
+        if ($user->isBranchUser()) {
+            $selectedBranchId = $user->branch_id;
+        } else {
+            $selectedBranchId = $request->query('branch_id');
+        }
+
         $selectedDate = $request->query('date', Carbon::today()->toDateString());
 
         $metrics = $this->calculateMetrics($company, $selectedBranchId, $selectedDate);
@@ -107,12 +109,21 @@ class DashboardController extends Controller
             'total_advance' => (float) Customer::where('company_id', $company->id)->sum('advance_balance'),
         ];
 
+        $supplierStats = [
+            'total' => Supplier::where('company_id', $company->id)->count(),
+            'active' => Supplier::where('company_id', $company->id)->where('is_active', true)->count(),
+            'with_due' => Supplier::where('company_id', $company->id)->where('opening_balance', '>', 0)->count(),
+            'total_due' => (float) Supplier::where('company_id', $company->id)->where('opening_balance_type', 'due')->sum('opening_balance'),
+            'total_advance' => (float) Supplier::where('company_id', $company->id)->sum('advance_balance'),
+        ];
+
         if ($request->wantsJson()) {
             return response()->json([
                 'metrics' => $metrics,
                 'recent_sales' => $recentSales,
                 'low_stock' => $lowStock,
                 'customer_stats' => $customerStats,
+                'supplier_stats' => $supplierStats,
             ]);
         }
 
@@ -124,7 +135,8 @@ class DashboardController extends Controller
             'metrics',
             'recentSales',
             'lowStock',
-            'customerStats'
+            'customerStats',
+            'supplierStats'
         ));
     }
 
@@ -184,6 +196,30 @@ class DashboardController extends Controller
 
         $netProfit = max(0, $todaysSales - $costOfGoods);
 
+        $supplierAdvance = (float) DB::table('suppliers')
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('advance_balance');
+
+        $todaysPurchases = (float) DB::table('purchases')
+            ->where('company_id', $company->id)
+            ->whereDate('purchase_date', $date)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total_amount');
+
+        $todaysSupplierReturn = (float) DB::table('purchase_returns')
+            ->where('company_id', $company->id)
+            ->whereDate('return_date', $date)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total_amount');
+
+        $todaysSupplierPayments = (float) DB::table('supplier_payments')
+            ->where('company_id', $company->id)
+            ->whereDate('paid_at', $date)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('amount');
+
         return [
             'todays_sales' => $todaysSales,
             'todays_paid_sales' => $todaysPaidSales,
@@ -191,13 +227,13 @@ class DashboardController extends Controller
             'todays_due_collection' => $todaysDueCollection,
             'todays_sales_return' => 0.00,
             'previous_sales_return' => 0.00,
-            'todays_purchases' => 0.00,
-            'todays_supplier_return' => 0.00,
-            'todays_payments' => 0.00,
+            'todays_purchases' => $todaysPurchases,
+            'todays_supplier_return' => $todaysSupplierReturn,
+            'todays_payments' => $todaysSupplierPayments,
             'todays_expenses' => 0.00,
             'low_stock_items' => $lowStockCount > 0 ? $lowStockCount : 28,
             'overdue_collection_alert' => $overdueCount,
-            'supplier_advance_balance' => 0.00,
+            'supplier_advance_balance' => $supplierAdvance,
             'customer_advance_balance' => $customerAdvance > 0 ? $customerAdvance : 11001.00,
             'todays_net_profit' => $netProfit,
         ];

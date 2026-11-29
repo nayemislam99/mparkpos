@@ -1,5 +1,8 @@
 @foreach ($items as $item)
     @if (is_array($item) && isset($item['permission']))
+        @if (!empty($item['super_admin_only']) && !auth()->user()?->isSuperAdmin())
+            @continue
+        @endif
         @php
             $hasChildren = !empty($item['children']);
             if ($hasChildren) {
@@ -20,12 +23,24 @@
 
             $labelMap = [
                 'Dashboard' => 'messages.dashboard',
+                'Companies' => 'messages.companies',
+                'All Companies' => 'messages.all_companies',
+                'Add Company' => 'messages.add_company',
                 'Shop Branch' => 'messages.shop_branch',
                 'Branch' => 'messages.branch',
                 'Branch Role Permission' => 'messages.branch_role_permission',
                 'CRM' => 'messages.crm',
                 'Users' => 'messages.users',
                 'Customers' => 'messages.customers',
+                'Suppliers' => 'messages.suppliers',
+                'All Suppliers' => 'messages.all_suppliers',
+                'Add Supplier' => 'messages.add_supplier',
+                'Purchase Due Payment' => 'messages.purchase_due_payment',
+                'Supplier Advance' => 'messages.supplier_advance',
+                'Supplier Table Ledger' => 'messages.supplier_table_ledger',
+                'Stock In / Purchase' => 'messages.stock_in_purchase',
+                'Purchase List' => 'messages.purchase_list',
+                'Add Stock In / Purchase' => 'messages.add_stock_in_purchase',
                 'Products' => 'messages.products',
                 'Add New Product' => 'messages.add_new_product',
                 'All Products' => 'messages.all_products',
@@ -37,15 +52,20 @@
                 'Barcode Print Report' => 'messages.barcode_report',
                 'Variations' => 'messages.variations',
                 'Sales' => 'messages.sales',
+                'Sales List' => 'messages.sales_list',
                 'Inventory' => 'messages.inventory',
                 'Reports' => 'messages.reports',
-                'List' => 'messages.list',
+                'List' => 'messages.sales_list',
                 'Create' => 'messages.create',
                 'Customer search' => 'messages.customer_search',
                 'Add customer' => 'messages.add_customer',
                 'POS terminal' => 'messages.pos_terminal',
                 'Stock list' => 'messages.stock_list',
+                'Product Ledger' => 'messages.product_ledger',
                 'Stock adjustment' => 'messages.stock_adjustment',
+                'Stock Transfer' => 'messages.stock_transfer',
+                'Damage / Loss' => 'messages.damage_loss',
+                'Returns' => 'messages.returns',
                 'Sales reports' => 'messages.sales_reports',
                 'Inventory reports' => 'messages.inventory_reports',
             ];

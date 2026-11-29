@@ -1,4 +1,4 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.edit_customer') . ' | ' . config('app.name', 'Micro POS'))
 
@@ -268,7 +268,7 @@
                                     </label>
                                     <select id="customerTypeSelect"
                                             name="customer_type"
-                                            class="form-select @error('customer_type') is-invalid @enderror">
+                                            class="form-select select2 @error('customer_type') is-invalid @enderror">
                                         @foreach ($customerTypes as $typeKey => $typeLabel)
                                             <option value="{{ $typeKey }}" {{ old('customer_type', $customer->customer_type ?? 'regular') === $typeKey ? 'selected' : '' }}>
                                                 {{ $typeLabel }}
@@ -287,7 +287,7 @@
                                     </label>
                                     <select id="customerGroupSelect"
                                             name="customer_group"
-                                            class="form-select @error('customer_group') is-invalid @enderror">
+                                            class="form-select select2 @error('customer_group') is-invalid @enderror">
                                         @foreach ($customerGroups as $groupKey => $groupLabel)
                                             <option value="{{ $groupKey }}" {{ old('customer_group', $customer->customer_group) === $groupKey ? 'selected' : '' }}>
                                                 {{ $groupLabel }}
@@ -305,7 +305,7 @@
                                         <span class="input-group-text"><i class="bi bi-shop"></i></span>
                                         <select id="customerBranchSelect"
                                                 name="branch_id"
-                                                class="form-select @error('branch_id') is-invalid @enderror">
+                                                class="form-select select2 @error('branch_id') is-invalid @enderror">
                                             <option value="">{{ __('messages.all_branches_default') }}</option>
                                             @foreach ($branches as $branch)
                                                 <option value="{{ $branch->id }}" {{ (string) old('branch_id', $customer->branch_id) === (string) $branch->id ? 'selected' : '' }}>

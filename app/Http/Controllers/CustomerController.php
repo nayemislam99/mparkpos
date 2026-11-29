@@ -40,24 +40,27 @@ class CustomerController extends Controller
         abort_unless($user->can('customers.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $customerQuery = Customer::where('company_id', $company->id)
+            ->when($user->isBranchUser() && $user->branch_id, function ($q) use ($user): void {
+                $q->where(function ($sub) use ($user): void {
+                    $sub->where('branch_id', $user->branch_id)
+                        ->orWhereNull('branch_id');
+                });
+            });
 
         $stats = [
-            'total' => Customer::where('company_id', $company->id)->count(),
-            'active' => Customer::where('company_id', $company->id)->where('is_active', true)->count(),
-            'total_opening_due' => (float) Customer::where('company_id', $company->id)->sum('opening_balance'),
-            'total_advance' => (float) Customer::where('company_id', $company->id)->sum('advance_balance'),
+            'total' => (clone $customerQuery)->count(),
+            'active' => (clone $customerQuery)->where('is_active', true)->count(),
+            'total_opening_due' => (float) (clone $customerQuery)->sum('opening_balance'),
+            'total_advance' => (float) (clone $customerQuery)->sum('advance_balance'),
         ];
 
-        // Calculate total company sales due
+        // Calculate sales due
         $salesDue = (float) DB::table('sales')
             ->where('company_id', $company->id)
+            ->when($user->isBranchUser() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
             ->where('payment_status', '!=', 'paid')
             ->where('status', 'completed')
             ->sum('due_total');
@@ -75,13 +78,7 @@ class CustomerController extends Controller
         abort_unless($user->can('customers.create'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
         $customerGroups = [
             'retail' => 'Retail Customer',
@@ -128,6 +125,10 @@ class CustomerController extends Controller
             'is_active' => ['nullable'],
         ]);
 
+        if ($user->isBranchUser() && $user->branch_id) {
+            $validated['branch_id'] = $user->branch_id;
+        }
+
         Customer::create([
             'company_id' => $company->id,
             'branch_id' => ! empty($validated['branch_id']) ? $validated['branch_id'] : null,
@@ -156,7 +157,8 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('customers.view'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
         $customer->load(['branch', 'payments.receiver']);
         $outstandingDue = $customer->outstanding_due;
@@ -189,16 +191,11 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('customers.update'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
-        $company = $this->tenant->company($user);
-
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $company = $this->tenant->company($user, $customer->company_id);
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
         $customerGroups = [
             'retail' => 'Retail Customer',
@@ -216,9 +213,10 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('customers.update'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
-        $company = $this->tenant->company($user);
+        $company = $this->tenant->company($user, $customer->company_id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -248,6 +246,10 @@ class CustomerController extends Controller
             'is_active' => ['nullable'],
         ]);
 
+        if ($user->isBranchUser() && $user->branch_id) {
+            $validated['branch_id'] = $user->branch_id;
+        }
+
         $customer->update([
             'branch_id' => ! empty($validated['branch_id']) ? $validated['branch_id'] : null,
             'name' => $validated['name'],
@@ -275,7 +277,8 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('customers.update'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
         $customer->update([
             'is_active' => ! $customer->is_active,
@@ -290,7 +293,8 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('customers.delete'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
         $customer->delete();
 
@@ -302,7 +306,8 @@ class CustomerController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
         abort_unless($user->can('sales.collect_payment') || $user->can('customers.update'), 403);
-        abort_if($customer->company_id !== $user->company_id, 403);
+        abort_unless($user->canAccessCompany($customer->company_id), 403);
+        abort_if($user->isBranchUser() && $user->branch_id && $customer->branch_id !== null && (int) $customer->branch_id !== (int) $user->branch_id, 403);
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
@@ -311,13 +316,15 @@ class CustomerController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
             'branch_id' => [
                 'nullable',
-                Rule::exists('branches', 'id')->where(fn ($q) => $q->where('company_id', $user->company_id)->whereNull('deleted_at')),
+                Rule::exists('branches', 'id')->where(fn ($q) => $q->where('company_id', $customer->company_id)->whereNull('deleted_at')),
             ],
         ]);
 
         $collectedAmount = (float) $validated['amount'];
         $remaining = $collectedAmount;
-        $branchId = ! empty($validated['branch_id']) ? $validated['branch_id'] : ($customer->branch_id ?? $user->branch_id);
+        $branchId = $user->isBranchUser() && $user->branch_id
+            ? $user->branch_id
+            : (! empty($validated['branch_id']) ? $validated['branch_id'] : ($customer->branch_id ?? $user->branch_id));
 
         DB::transaction(function () use ($customer, $user, $collectedAmount, &$remaining, $validated, $branchId): void {
             // 1. Record in customer_payments

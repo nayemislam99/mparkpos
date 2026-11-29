@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -66,7 +67,9 @@ class ProductController extends Controller
             'active' => Product::where('company_id', $company->id)->where('is_active', true)->count(),
             'low_stock' => Product::where('company_id', $company->id)
                 ->where('track_stock', true)
-                ->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM branch_stocks WHERE branch_stocks.product_id = products.id) <= products.alert_quantity')
+                ->whereRaw($user->isBranchUser() && $user->branch_id
+                    ? '(SELECT COALESCE(SUM(quantity), 0) FROM branch_stocks WHERE branch_stocks.product_id = products.id AND branch_stocks.branch_id = ' . (int) $user->branch_id . ') <= products.alert_quantity'
+                    : '(SELECT COALESCE(SUM(quantity), 0) FROM branch_stocks WHERE branch_stocks.product_id = products.id) <= products.alert_quantity')
                 ->count(),
         ];
 
@@ -94,7 +97,7 @@ class ProductController extends Controller
         $categories = ProductCategory::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
         $unitTypes = UnitType::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
         $variations = Variation::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
-        $branches = Branch::where('company_id', $company->id)->where('is_active', true)->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
         return view('admin.products.create', compact(
             'company',
@@ -225,6 +228,10 @@ class ProductController extends Controller
 
         // Add initial branch stock if provided
         if (! empty($validated['initial_stock']) && (float) $validated['initial_stock'] > 0) {
+            if ($user->isBranchUser() && $user->branch_id) {
+                $validated['initial_branch_id'] = $user->branch_id;
+            }
+
             $branchId = ! empty($validated['initial_branch_id'])
                 ? $validated['initial_branch_id']
                 : Branch::where('company_id', $company->id)->where('is_head_office', true)->value('id');
@@ -250,14 +257,128 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', 'Product added successfully.');
     }
 
+    public function edit(Request $request, Product $product)
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->can('products.update'), 403);
+        abort_unless($user->canAccessCompany($product->company_id), 404);
+
+        $company = $this->tenant->company($user, $product->company_id);
+        $brands = Brand::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
+        $categories = ProductCategory::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
+        $unitTypes = UnitType::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
+        $variations = Variation::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
+
+        return view('admin.products.edit', compact(
+            'product',
+            'company',
+            'brands',
+            'categories',
+            'unitTypes',
+            'variations',
+            'branches'
+        ));
+    }
+
+    public function update(Request $request, Product $product): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->can('products.update'), 403);
+        abort_unless($user->canAccessCompany($product->company_id), 404);
+
+        $company = $this->tenant->company($user, $product->company_id);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:180'],
+            'brand_id' => ['nullable', 'integer', Rule::exists('brands', 'id')->where('company_id', $company->id)],
+            'category_id' => ['nullable', 'integer', Rule::exists('product_categories', 'id')->where('company_id', $company->id)],
+            'unit_id' => ['nullable', 'integer', Rule::exists('unit_types', 'id')->where('company_id', $company->id)],
+            'cost_price' => ['required', 'numeric', 'min:0'],
+            'sale_price' => ['required', 'numeric', 'min:0'],
+            'sku' => [
+                'nullable',
+                'string',
+                'max:80',
+                Rule::unique('products', 'sku')->where('company_id', $company->id)->ignore($product->id),
+            ],
+            'barcode' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::unique('products', 'barcode')->where('company_id', $company->id)->ignore($product->id),
+            ],
+            'alert_quantity' => ['nullable', 'numeric', 'min:0'],
+            'has_warranty' => ['nullable', 'boolean'],
+            'discount_status' => ['nullable', 'string', Rule::in(['no', 'flat', 'percent'])],
+            'vat_status' => ['nullable', 'boolean'],
+            'it_status' => ['nullable', 'boolean'],
+            'product_type' => ['nullable', 'string', Rule::in(['simple', 'variable', 'multiple_variation'])],
+            'description' => ['nullable', 'string'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'alternative_labels' => ['nullable', 'array'],
+            'alternative_prices' => ['nullable', 'array'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $imagePath = $product->image;
+        if ($request->hasFile('image')) {
+            if ($imagePath && Storage::disk('public')->exists($imagePath)) {
+                Storage::disk('public')->delete($imagePath);
+            }
+            $imagePath = $request->file('image')->store('products', 'public');
+        }
+
+        $altPrices = [];
+        if (! empty($validated['alternative_labels'])) {
+            foreach ($validated['alternative_labels'] as $idx => $label) {
+                $price = $validated['alternative_prices'][$idx] ?? null;
+                if ($label && $price !== null && $price !== '') {
+                    $altPrices[] = [
+                        'label' => trim($label),
+                        'price' => (float) $price,
+                    ];
+                }
+            }
+        }
+
+        $brandModel = ! empty($validated['brand_id']) ? Brand::find($validated['brand_id']) : null;
+        $unitModel = ! empty($validated['unit_id']) ? UnitType::find($validated['unit_id']) : null;
+
+        $product->update([
+            'category_id' => $validated['category_id'] ?? null,
+            'brand_id' => $validated['brand_id'] ?? null,
+            'unit_id' => $validated['unit_id'] ?? null,
+            'name' => $validated['name'],
+            'brand' => $brandModel?->name ?? $product->brand,
+            'sku' => $validated['sku'] ?: $product->sku,
+            'barcode' => $validated['barcode'] ?: $product->barcode,
+            'unit' => $unitModel?->name ?? $product->unit ?? 'pcs',
+            'cost_price' => (float) $validated['cost_price'],
+            'sale_price' => (float) $validated['sale_price'],
+            'alert_quantity' => (float) ($validated['alert_quantity'] ?? 5),
+            'has_warranty' => (bool) ($validated['has_warranty'] ?? false),
+            'discount_status' => $validated['discount_status'] ?? 'no',
+            'vat_status' => (bool) ($validated['vat_status'] ?? false),
+            'it_status' => (bool) ($validated['it_status'] ?? false),
+            'product_type' => $validated['product_type'] ?? 'simple',
+            'description' => $validated['description'] ?? null,
+            'image' => $imagePath,
+            'alternative_prices' => $altPrices,
+            'is_active' => (bool) ($request->input('is_active', $product->is_active)),
+        ]);
+
+        return redirect()->route('products.index')->with('success', 'Product updated successfully.');
+    }
+
     public function toggleStatus(Request $request, Product $product): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('products.update'), 403);
-
-        $company = $this->tenant->company($user);
-        abort_if($product->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($product->company_id), 404);
 
         $product->update(['is_active' => ! $product->is_active]);
 
@@ -271,9 +392,7 @@ class ProductController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('products.delete'), 403);
-
-        $company = $this->tenant->company($user);
-        abort_if($product->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($product->company_id), 404);
 
         $product->delete();
 
@@ -345,6 +464,69 @@ class ProductController extends Controller
         }
 
         return $this->csvService->export('products_' . date('Y_m_d_His') . '.csv', $headers, $rows);
+    }
+
+    public function exportPdf(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->can('products.view'), 403);
+
+        $company = $this->tenant->company($user);
+        $search = trim((string) $request->query('q', ''));
+        $categoryId = $request->query('category_id');
+        $brandId = $request->query('brand_id');
+        $status = $request->query('status');
+
+        $query = Product::where('company_id', $company->id)
+            ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
+            ->when($brandId, fn ($q) => $q->where('brand_id', $brandId))
+            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('barcode', 'like', "%{$search}%")
+                        ->orWhere('sku', 'like', "%{$search}%");
+                });
+            })
+            ->with(['category', 'brandModel', 'unitType', 'branchStocks'])
+            ->orderBy('name');
+
+        $products = $query->get();
+
+        $totals = [
+            'total_items' => $products->count(),
+            'total_stock' => (float) $products->sum(fn ($p) => $p->branchStocks->sum('quantity')),
+            'total_cost_value' => (float) $products->sum(fn ($p) => $p->cost_price * $p->branchStocks->sum('quantity')),
+            'total_sale_value' => (float) $products->sum(fn ($p) => $p->sale_price * $p->branchStocks->sum('quantity')),
+        ];
+
+        $filters = $request->only(['category_id', 'brand_id', 'status', 'q']);
+
+        $options = new \Dompdf\Options;
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isRemoteEnabled', false);
+
+        $pdf = new \Dompdf\Dompdf($options);
+        $html = view('admin.products.export-pdf', compact(
+            'products',
+            'totals',
+            'company',
+            'user',
+            'filters'
+        ))->render();
+
+        $pdf->loadHtml($html, 'UTF-8');
+        $pdf->setPaper('A4', 'landscape');
+        $pdf->render();
+
+        $filename = 'products_combined_report_' . date('Y_m_d_His') . '.pdf';
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+        ]);
     }
 
     public function sampleCsv(): StreamedResponse

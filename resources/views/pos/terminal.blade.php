@@ -25,11 +25,11 @@
             <div class="pos-tenant-selectors">
                 <label id="posCompanyField" hidden>
                     <span class="visually-hidden">Store</span>
-                    <select id="posCompany" class="form-select"></select>
+                    <select id="posCompany" class="form-select no-select2"></select>
                 </label>
                 <label>
                     <span class="visually-hidden">Branch</span>
-                    <select id="posBranch" class="form-select"></select>
+                    <select id="posBranch" class="form-select no-select2"></select>
                 </label>
             </div>
             <div class="pos-toolbar-actions">
@@ -78,13 +78,13 @@
                 <div class="pos-catalog-filters">
                     <label>
                         <span class="visually-hidden">Filter by category</span>
-                        <select id="posCategoryFilter" class="form-select">
+                        <select id="posCategoryFilter" class="form-select no-select2">
                             <option value="">All categories</option>
                         </select>
                     </label>
                     <label>
                         <span class="visually-hidden">Filter by brand</span>
-                        <select id="posBrandFilter" class="form-select">
+                        <select id="posBrandFilter" class="form-select no-select2">
                             <option value="">All brands</option>
                         </select>
                     </label>
@@ -162,7 +162,7 @@
                     <div class="pos-order-discount">
                         <label for="posOrderDiscount">Order discount</label>
                         <div class="pos-discount-input">
-                            <select id="posOrderDiscountType" class="form-select form-select-sm" aria-label="Order discount type">
+                            <select id="posOrderDiscountType" class="form-select form-select-sm no-select2" aria-label="Order discount type">
                                 <option value="flat">৳</option>
                                 <option value="percent">%</option>
                             </select>
@@ -172,6 +172,10 @@
                     <div class="pos-customer-balance-row">
                         <span>Previous customer due</span>
                         <strong id="posCustomerDueSummary">৳ 0.00</strong>
+                    </div>
+                    <div class="pos-customer-advance-row" id="posCustomerAdvanceRow" hidden>
+                        <span>Customer advance balance</span>
+                        <strong class="text-success" id="posCustomerAdvanceSummary">৳ 0.00</strong>
                     </div>
                     <div class="pos-grand-total"><span>Total payable</span><strong id="posGrandTotal">৳ 0.00</strong></div>
                 </div>
@@ -185,6 +189,7 @@
                         <button type="button" data-payment-method="cash"><i class="bi bi-cash-stack" aria-hidden="true"></i>Cash</button>
                         <button type="button" data-payment-method="card"><i class="bi bi-credit-card" aria-hidden="true"></i>Card</button>
                         <button type="button" data-payment-method="mobile_banking"><i class="bi bi-phone" aria-hidden="true"></i>Mobile</button>
+                        <button type="button" data-payment-method="advance" id="posAdvanceMethodBtn" hidden><i class="bi bi-wallet2" aria-hidden="true"></i>Advance</button>
                     </div>
                     <div class="pos-payment-list" id="posPaymentList" aria-live="polite">
                         <span class="pos-payment-empty">Choose a method above to add a payment.</span>
@@ -245,18 +250,150 @@
         </section>
     </div>
 
-    <div class="pos-modal-backdrop" id="posReceiptModal" hidden>
-        <section class="pos-modal pos-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="posReceiptTitle">
-            <div class="pos-receipt-success"><i class="bi bi-check-lg"></i></div>
-            <h2 id="posReceiptTitle">Sale completed</h2>
-            <p id="posReceiptInvoice"></p>
-            <div class="pos-receipt-totals" id="posReceiptTotals"></div>
-            <div class="pos-modal-actions">
-                <button class="btn btn-outline-secondary" type="button" id="posNewSale">New sale</button>
-                <button class="btn btn-primary" type="button" id="posPrintReceipt"><i class="bi bi-printer me-1"></i> Print</button>
+    <!-- Left-Side POS Thermal Receipt Drawer -->
+    <div class="pos-receipt-backdrop" id="posReceiptBackdrop" hidden></div>
+    <aside class="pos-receipt-drawer" id="posReceiptDrawer" aria-label="POS Receipt Printer Drawer" hidden>
+        <div class="pos-receipt-drawer-header">
+            <div class="pos-receipt-drawer-title">
+                <i class="bi bi-printer-fill text-primary"></i>
+                <strong>Receipt Printer</strong>
+                <span class="badge bg-success-subtle text-success ms-1"><i class="bi bi-check2 me-1"></i>Sold</span>
             </div>
-        </section>
-    </div>
+            <div class="pos-receipt-drawer-controls">
+                <!-- 58mm / 80mm Switcher -->
+                <div class="btn-group btn-group-sm pos-paper-toggle" role="group" aria-label="Paper Width">
+                    <button type="button" class="btn btn-outline-secondary" data-paper="58mm">58mm</button>
+                    <button type="button" class="btn btn-outline-secondary active" data-paper="80mm">80mm</button>
+                </div>
+                <!-- Auto Print Checkbox -->
+                <label class="form-check form-switch mb-0 pos-autoprint-switch" title="Auto trigger print when sale completes">
+                    <input class="form-check-input" type="checkbox" id="posAutoPrintCheck">
+                    <span class="form-check-label">Auto</span>
+                </label>
+                <!-- Print Button -->
+                <button class="btn btn-primary btn-sm pos-drawer-print-btn" type="button" id="posPrintReceipt">
+                    <i class="bi bi-printer me-1"></i>Print
+                </button>
+                <!-- Close Button -->
+                <button class="btn btn-light btn-sm pos-drawer-close-btn" type="button" id="posCloseReceiptDrawer" title="Close receipt">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="pos-receipt-drawer-body paper-80mm" id="posReceiptBody">
+            <!-- Thermal Paper Container -->
+            <div class="pos-thermal-paper" id="posThermalReceipt">
+                <!-- Shop / Header Details -->
+                <div class="thermal-header text-center">
+                    <h3 class="thermal-store-name" id="thermalStoreName">Micro POS</h3>
+                    <div class="thermal-store-tagline" id="thermalStoreTagline"></div>
+                    <div class="thermal-store-branch" id="thermalStoreBranch"></div>
+                    <div class="thermal-store-contact" id="thermalStoreContact"></div>
+                    <div class="thermal-store-bin" id="thermalStoreBin"></div>
+                </div>
+
+                <div class="thermal-divider-double"></div>
+
+                <!-- Invoice Meta Details -->
+                <div class="thermal-meta">
+                    <div class="thermal-meta-row">
+                        <span>Invoice:</span>
+                        <strong id="thermalInvoiceNo">---</strong>
+                    </div>
+                    <div class="thermal-meta-row">
+                        <span>Date:</span>
+                        <span id="thermalDate">---</span>
+                    </div>
+                    <div class="thermal-meta-row">
+                        <span>Cashier:</span>
+                        <span id="thermalCashier">---</span>
+                    </div>
+                    <div class="thermal-meta-row" id="thermalCustomerRow">
+                        <span>Customer:</span>
+                        <strong id="thermalCustomer">Walk-in</strong>
+                    </div>
+                </div>
+
+                <div class="thermal-divider"></div>
+
+                <!-- Items Table -->
+                <table class="thermal-table">
+                    <thead>
+                        <tr>
+                            <th class="thermal-col-item">Item</th>
+                            <th class="thermal-col-qty text-center">Qty</th>
+                            <th class="thermal-col-price text-end">Rate</th>
+                            <th class="thermal-col-total text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="thermalItems"></tbody>
+                </table>
+
+                <div class="thermal-divider"></div>
+
+                <!-- Totals & Payments -->
+                <div class="thermal-totals">
+                    <div class="thermal-total-row">
+                        <span>Subtotal:</span>
+                        <span id="thermalSubtotal">৳ 0.00</span>
+                    </div>
+                    <div class="thermal-total-row" id="thermalDiscountRow" hidden>
+                        <span>Discount:</span>
+                        <span id="thermalDiscount">− ৳ 0.00</span>
+                    </div>
+                    <div class="thermal-total-row thermal-grand-total">
+                        <strong>NET PAYABLE:</strong>
+                        <strong id="thermalGrandTotal">৳ 0.00</strong>
+                    </div>
+                    <div class="thermal-divider-dashed"></div>
+                    <div class="thermal-total-row">
+                        <span>Paid Amount:</span>
+                        <strong id="thermalPaidTotal">৳ 0.00</strong>
+                    </div>
+                    <div class="thermal-payments-list" id="thermalPayments"></div>
+                    <div class="thermal-total-row" id="thermalChangeRow" hidden>
+                        <span>Change / Return:</span>
+                        <span id="thermalChange">৳ 0.00</span>
+                    </div>
+                    <div class="thermal-total-row thermal-due-row" id="thermalDueRow" hidden>
+                        <strong>Due on this Invoice:</strong>
+                        <strong id="thermalDueTotal">৳ 0.00</strong>
+                    </div>
+                    <div class="thermal-total-row" id="thermalPrevDueRow" hidden>
+                        <span>Previous Due:</span>
+                        <span id="thermalPrevDue">৳ 0.00</span>
+                    </div>
+                    <div class="thermal-total-row thermal-total-due" id="thermalTotalOutstandingRow" hidden>
+                        <strong>Total Outstanding:</strong>
+                        <strong id="thermalTotalOutstanding">৳ 0.00</strong>
+                    </div>
+                </div>
+
+                <div class="thermal-divider-double"></div>
+
+                <!-- Footer & Barcode -->
+                <div class="thermal-footer text-center">
+                    <div class="thermal-barcode-wrap" id="thermalBarcodeWrap">
+                        <div class="thermal-barcode-lines"></div>
+                        <span class="thermal-barcode-text" id="thermalBarcodeText"></span>
+                    </div>
+                    <p class="thermal-thank-you">Thank you for your purchase!</p>
+                    <p class="thermal-greeting">Please come again</p>
+                    <small class="thermal-attribution">Micro POS • microitpark.com</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="pos-receipt-drawer-footer">
+            <button class="btn btn-secondary btn-sm" type="button" id="posNewSale">
+                <i class="bi bi-cart-plus me-1"></i>New Sale
+            </button>
+            <button class="btn btn-primary btn-sm flex-fill" type="button" id="posPrintThermalSecondary">
+                <i class="bi bi-printer-fill me-1"></i>Print Receipt (Ctrl+P)
+            </button>
+        </div>
+    </aside>
 @endsection
 
 @push('vendor-js')

@@ -1,4 +1,4 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'Barcode Print Report | ' . config('app.name', 'Micro POS'))
 
@@ -39,7 +39,7 @@
                     </div>
                     <div class="col-12 col-sm-6 col-md-2">
                         <label class="form-label small fw-semibold" for="branchFilter">Branch</label>
-                        <select id="branchFilter" name="branch_id" class="form-select form-select-sm">
+                        <select id="branchFilter" name="branch_id" class="form-select form-select-sm select2">
                             <option value="">All Branches</option>
                             @foreach($branches as $b)
                                 <option value="{{ $b->id }}" {{ (string)$branchId === (string)$b->id ? 'selected' : '' }}>
@@ -50,7 +50,7 @@
                     </div>
                     <div class="col-12 col-sm-6 col-md-3">
                         <label class="form-label small fw-semibold" for="userFilter">Printed By</label>
-                        <select id="userFilter" name="printed_by" class="form-select form-select-sm">
+                        <select id="userFilter" name="printed_by" class="form-select form-select-sm select2">
                             <option value="">All Users</option>
                             @foreach($users as $u)
                                 <option value="{{ $u->id }}" {{ (string)$printedById === (string)$u->id ? 'selected' : '' }}>
@@ -156,7 +156,7 @@
                                     {{ $log->quantity }}
                                 </td>
                                 <td class="text-end fw-semibold text-primary">
-                                    ৳ {{ number_format($log->price, 2) }}
+                                    {{ number_format($log->price, 2) }}
                                 </td>
                                 <td>
                                     <span class="small">{{ $log->branch?->name ?? 'Head Office' }}</span>

@@ -23,11 +23,7 @@ class BranchController extends Controller
         abort_unless($user->can('branches.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
         $stats = [
             'total' => $branches->count(),
@@ -100,9 +96,8 @@ class BranchController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('branches.view'), 403);
-
-        $company = $this->tenant->company($user);
-        abort_if($branch->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($branch->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && (int) $branch->id !== (int) $user->branch_id, 403);
 
         return response()->json($branch);
     }
@@ -112,9 +107,10 @@ class BranchController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('branches.update'), 403);
+        abort_unless($user->canAccessCompany($branch->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && (int) $branch->id !== (int) $user->branch_id, 403);
 
-        $company = $this->tenant->company($user);
-        abort_if($branch->company_id !== $company->id, 404);
+        $company = $this->tenant->company($user, $branch->company_id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:190'],
@@ -171,9 +167,10 @@ class BranchController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('branches.delete'), 403);
+        abort_unless($user->canAccessCompany($branch->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && (int) $branch->id !== (int) $user->branch_id, 403);
 
-        $company = $this->tenant->company($user);
-        abort_if($branch->company_id !== $company->id, 404);
+        $company = $this->tenant->company($user, $branch->company_id);
 
         if ($branch->is_head_office) {
             if ($request->wantsJson()) {

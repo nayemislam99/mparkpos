@@ -25,14 +25,11 @@ class CrmController extends Controller
         abort_unless($user->can('users.view') || $user->can('customers.view'), 403);
 
         $company = $this->tenant->company($user, $request->query('company_id'));
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $branches = $this->tenant->accessibleBranches($company, $user);
 
-        $selectedBranchId = $request->query('branch_id');
+        $selectedBranchId = $user->isBranchUser() && $user->branch_id
+            ? $user->branch_id
+            : $request->query('branch_id');
         $showDeactivatedOnly = $request->boolean('deactivated');
         $search = trim((string) $request->query('q', ''));
 
@@ -41,6 +38,7 @@ class CrmController extends Controller
             ->where('type', '!=', 'super_admin')
             ->with('branch')
             ->when($selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
+            ->when($user->isBranchUser() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
             ->when($showDeactivatedOnly, fn ($q) => $q->where('is_active', false))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
@@ -53,8 +51,15 @@ class CrmController extends Controller
             ->orderByDesc('id');
 
         $crmUsers = $query->paginate(25)->withQueryString();
-        $crmCount = User::where('company_id', $company->id)->where('type', '!=', 'super_admin')->count();
-        $deactivatedCount = User::where('company_id', $company->id)->where('type', '!=', 'super_admin')->where('is_active', false)->count();
+        $crmCount = User::where('company_id', $company->id)
+            ->where('type', '!=', 'super_admin')
+            ->when($user->isBranchUser() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->count();
+        $deactivatedCount = User::where('company_id', $company->id)
+            ->where('type', '!=', 'super_admin')
+            ->when($user->isBranchUser() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->where('is_active', false)
+            ->count();
 
         $rolesConfig = config('access.roles', []);
         $customRoles = \App\Models\CompanyRolePermission::where('company_id', $company->id)
@@ -109,6 +114,10 @@ class CrmController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        if ($user->isBranchUser() && $user->branch_id) {
+            $validated['branch_id'] = $user->branch_id;
+        }
+
         $newUser = User::create([
             'company_id' => $company->id,
             'branch_id' => ! empty($validated['branch_id']) ? $validated['branch_id'] : null,
@@ -138,8 +147,8 @@ class CrmController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $company = $this->tenant->company($user);
-        abort_if($crmUser->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($crmUser->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && $crmUser->branch_id !== null && (int) $crmUser->branch_id !== (int) $user->branch_id, 403);
 
         return response()->json([
             'user' => $crmUser->load('branch'),
@@ -152,9 +161,10 @@ class CrmController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('users.update') || $user->can('customers.update'), 403);
+        abort_unless($user->canAccessCompany($crmUser->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && $crmUser->branch_id !== null && (int) $crmUser->branch_id !== (int) $user->branch_id, 403);
 
-        $company = $this->tenant->company($user);
-        abort_if($crmUser->company_id !== $company->id, 404);
+        $company = $this->tenant->company($user, $crmUser->company_id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -173,6 +183,10 @@ class CrmController extends Controller
             'address' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        if ($user->isBranchUser() && $user->branch_id) {
+            $validated['branch_id'] = $user->branch_id;
+        }
 
         $updateData = [
             'name' => $validated['name'],
@@ -207,9 +221,8 @@ class CrmController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('users.update') || $user->can('customers.update'), 403);
-
-        $company = $this->tenant->company($user);
-        abort_if($crmUser->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($crmUser->company_id), 404);
+        abort_if($user->isBranchUser() && $user->branch_id && $crmUser->branch_id !== null && (int) $crmUser->branch_id !== (int) $user->branch_id, 403);
 
         $newStatus = ! $crmUser->is_active;
         $crmUser->update([
@@ -235,8 +248,7 @@ class CrmController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $company = $this->tenant->company($user);
-        abort_if($crmUser->company_id !== $company->id, 404);
+        abort_unless($user->canAccessCompany($crmUser->company_id), 404);
         abort_unless($user->isSuperAdmin() || $user->isStoreAdmin(), 403);
 
         Auth::login($crmUser);

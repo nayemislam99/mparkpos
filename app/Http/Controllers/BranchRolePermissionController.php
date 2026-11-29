@@ -38,10 +38,12 @@ class BranchRolePermissionController extends Controller
         $roleList = [];
         foreach ($rolesConfig as $key => $details) {
             $custom = $customRoleRecords->firstWhere('role', $key);
+            $canEdit = $user->isSuperAdmin() || ($key !== 'store_admin' && $user->can('roles.update'));
             $roleList[] = [
                 'key' => $key,
                 'name' => $details['label'],
                 'is_custom' => (bool) $custom,
+                'can_edit' => $canEdit,
                 'permissions' => $custom?->permissions ?? $details['permissions'],
             ];
         }
@@ -53,13 +55,35 @@ class BranchRolePermissionController extends Controller
                     'key' => $custom->role,
                     'name' => Str::title(str_replace('_', ' ', $custom->role)),
                     'is_custom' => true,
+                    'can_edit' => $user->can('roles.update'),
                     'permissions' => $custom->permissions ?? [],
                 ];
             }
         }
 
         $rolesCount = count($roleList);
-        $permissionGroups = config('access.permission_groups', []);
+        $rawPermissionGroups = config('access.permission_groups', []);
+
+        // Filter permission groups: Company Owner can only assign permissions they themselves hold
+        $permissionGroups = [];
+        if ($user->isSuperAdmin()) {
+            $permissionGroups = $rawPermissionGroups;
+        } else {
+            foreach ($rawPermissionGroups as $groupKey => $group) {
+                $filteredPermissions = [];
+                foreach ($group['permissions'] as $pKey => $pLabel) {
+                    if ($user->can($pKey)) {
+                        $filteredPermissions[$pKey] = $pLabel;
+                    }
+                }
+                if (! empty($filteredPermissions)) {
+                    $permissionGroups[$groupKey] = [
+                        'label' => $group['label'],
+                        'permissions' => $filteredPermissions,
+                    ];
+                }
+            }
+        }
 
         return view('admin.branch_roles.index', compact(
             'company',
@@ -83,6 +107,10 @@ class BranchRolePermissionController extends Controller
 
         $roleKey = Str::slug($validated['role_name'], '_');
 
+        if (in_array($roleKey, ['super_admin', 'store_admin'], true)) {
+            abort(422, 'Cannot create a role with a reserved system name.');
+        }
+
         CompanyRolePermission::updateOrCreate(
             [
                 'company_id' => $company->id,
@@ -90,7 +118,7 @@ class BranchRolePermissionController extends Controller
                 'role' => $roleKey,
             ],
             [
-                'permissions' => ['dashboard.view'],
+                'permissions' => $user->can('dashboard.view') ? ['dashboard.view'] : [],
             ]
         );
 
@@ -110,6 +138,10 @@ class BranchRolePermissionController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->can('roles.view'), 403);
+
+        if ($role === 'store_admin' && ! $user->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can manage Store Admin role permissions.');
+        }
 
         $company = $this->tenant->company($user);
 
@@ -143,7 +175,18 @@ class BranchRolePermissionController extends Controller
             'permissions.*' => ['string'],
         ]);
 
-        $permissions = $validated['permissions'] ?? [];
+        if (in_array($validated['role'], ['super_admin', 'store_admin'], true) && ! $user->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can modify Store Admin permissions.');
+        }
+
+        $submittedPermissions = $validated['permissions'] ?? [];
+
+        // If not super admin, restrict permissions to only what the current user possesses
+        if (! $user->isSuperAdmin()) {
+            $permissions = array_values(array_filter($submittedPermissions, fn ($p) => $user->can($p)));
+        } else {
+            $permissions = array_values(array_unique($submittedPermissions));
+        }
 
         CompanyRolePermission::updateOrCreate(
             [
@@ -152,7 +195,7 @@ class BranchRolePermissionController extends Controller
                 'role' => $validated['role'],
             ],
             [
-                'permissions' => array_values(array_unique($permissions)),
+                'permissions' => $permissions,
             ]
         );
 
@@ -172,8 +215,12 @@ class BranchRolePermissionController extends Controller
         $user = $request->user();
         abort_unless($user->can('roles.update'), 403);
 
-        $company = $this->tenant->company($user, $request->input('company_id'));
         $role = $request->input('role');
+        if ($role === 'store_admin' && ! $user->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can reset Store Admin permissions.');
+        }
+
+        $company = $this->tenant->company($user, $request->input('company_id'));
 
         CompanyRolePermission::query()
             ->where('company_id', $company->id)

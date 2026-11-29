@@ -1,4 +1,4 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'Print Product Barcode | ' . config('app.name', 'Micro POS'))
 
@@ -195,7 +195,7 @@
                         {{-- 5. Paper selection matching Screenshot 8/9 --}}
                         <div class="mb-4">
                             <label class="fw-bold small text-dark mb-1">Paper</label>
-                            <select id="paperTypeSelect" class="form-select form-select-sm mb-2">
+                            <select id="paperTypeSelect" class="form-select form-select-sm mb-2 select2">
                                 <option value="single_roll" selected>Single Rolls Print - 31.75mm x 25.4mm</option>
                                 <option value="double_roll">Double Rolls Print - 31.75mm x 25.4mm X 2 Column</option>
                                 <option value="sheet_40">40 Labels per sheet (A4)</option>

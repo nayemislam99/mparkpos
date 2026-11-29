@@ -1,17 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'Branch User Role & Permissions | ' . config('app.name', 'Micro POS'))
 
 @section('content')
     <div class="row">
         <div class="col-12 px-4">
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                    <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            @endif
-
             <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
                 <div class="card-header bg-transparent border-0 d-flex flex-wrap align-items-center justify-content-between pt-4 px-4 pb-2">
                     <div>
@@ -47,15 +40,26 @@
                                 @foreach ($roleList as $index => $r)
                                     <tr class="role-row">
                                         <td class="text-body-secondary">{{ $index + 1 }}</td>
-                                        <td class="fw-bold text-dark role-name-cell">{{ $r['name'] }}</td>
+                                        <td class="fw-bold text-dark role-name-cell">
+                                            {{ $r['name'] }}
+                                            @if($r['key'] === 'store_admin')
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2 px-2 py-0.5 rounded-pill small">Store Owner</span>
+                                            @endif
+                                        </td>
                                         <td class="text-end">
-                                            <div class="d-inline-flex gap-2">
-                                                <button type="button" class="btn btn-sm btn-teal px-3" onclick="openEditRoleModal('{{ $r['key'] }}', '{{ addslashes($r['name']) }}')" style="border-radius: 6px;">
-                                                    Edit
-                                                </button>
-                                                <button type="button" class="btn btn-sm btn-teal px-3" onclick="openPermissionsModal('{{ $r['key'] }}', '{{ addslashes($r['name']) }}')" style="border-radius: 6px;">
-                                                    Permissions
-                                                </button>
+                                            <div class="d-inline-flex gap-2 align-items-center">
+                                                @if($r['can_edit'] ?? true)
+                                                    <button type="button" class="btn btn-sm btn-teal px-3" onclick="openEditRoleModal('{{ $r['key'] }}', '{{ addslashes($r['name']) }}')" style="border-radius: 6px;">
+                                                        Edit
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-teal px-3" onclick="openPermissionsModal('{{ $r['key'] }}', '{{ addslashes($r['name']) }}')" style="border-radius: 6px;">
+                                                        Permissions
+                                                    </button>
+                                                @else
+                                                    <span class="badge bg-light text-muted border px-2 py-1">
+                                                        <i class="bi bi-lock me-1"></i> Managed by Super Admin
+                                                    </span>
+                                                @endif
                                             </div>
                                         </td>
                                     </tr>

@@ -11,6 +11,13 @@ class DefinitionResolver
 {
     public function resolve(array $definition, Request $request): Builder
     {
+        $user = $request->user();
+        $companyId = $user ? (
+            $user->isSuperAdmin()
+                ? ($request->input('company_id') ?: $request->query('company_id') ?: session('active_company_id') ?: $user->company_id)
+                : $user->company_id
+        ) : null;
+
         if (in_array($definition['type'] ?? 'table', ['query', 'template', 'custom'], true)) {
             $queryClass = $definition['query_class'] ?? null;
 
@@ -25,7 +32,20 @@ class DefinitionResolver
             }
 
             if ($scopeColumn = ($definition['company_scope_column'] ?? null)) {
-                $query->where($scopeColumn, $request->user()->company_id);
+                if ($companyId) {
+                    $query->where($scopeColumn, $companyId);
+                }
+            }
+
+            if ($user && $user->isBranchUser() && $user->branch_id) {
+                if ($branchScopeColumn = ($definition['branch_scope_column'] ?? null)) {
+                    $query->where(function ($q) use ($branchScopeColumn, $user, $definition): void {
+                        $q->where($branchScopeColumn, $user->branch_id);
+                        if (! empty($definition['allow_null_branch_scope'])) {
+                            $q->orWhereNull($branchScopeColumn);
+                        }
+                    });
+                }
             }
 
             $columns = $definition['columns'] ?? [];
@@ -64,7 +84,20 @@ class DefinitionResolver
         }
 
         if ($scopeColumn = ($definition['company_scope_column'] ?? null)) {
-            $query->where($scopeColumn, $request->user()->company_id);
+            if ($companyId) {
+                $query->where($scopeColumn, $companyId);
+            }
+        }
+
+        if ($user && $user->isBranchUser() && $user->branch_id) {
+            if ($branchScopeColumn = ($definition['branch_scope_column'] ?? null)) {
+                $query->where(function ($q) use ($branchScopeColumn, $user, $definition): void {
+                    $q->where($branchScopeColumn, $user->branch_id);
+                    if (! empty($definition['allow_null_branch_scope'])) {
+                        $q->orWhereNull($branchScopeColumn);
+                    }
+                });
+            }
         }
 
         return $query->select(array_values($columns));

@@ -24,24 +24,18 @@ class UserController extends Controller
         abort_unless($currentUser->can('users.view'), 403);
 
         $company = $this->tenant->company($currentUser, $request->query('company_id'));
+        $branches = $this->tenant->accessibleBranches($company, $currentUser);
 
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
+        $statsQuery = User::where('company_id', $company->id)
+            ->when($currentUser->isBranchUser() && $currentUser->branch_id, fn ($q) => $q->where('branch_id', $currentUser->branch_id));
 
         $stats = [
-            'total' => User::where('company_id', $company->id)->count(),
-            'active' => User::where('company_id', $company->id)->where('is_active', true)->count(),
-            'inactive' => User::where('company_id', $company->id)->where('is_active', false)->count(),
+            'total' => (clone $statsQuery)->count(),
+            'active' => (clone $statsQuery)->where('is_active', true)->count(),
+            'inactive' => (clone $statsQuery)->where('is_active', false)->count(),
         ];
 
-        $roles = config('access.roles', []);
-        if ($currentUser->type !== 'super_admin') {
-            unset($roles['super_admin']);
-        }
+        $roles = $this->resolveAvailableRoles($currentUser, $company->id);
 
         return view('users.index', compact('company', 'branches', 'stats', 'roles'));
     }
@@ -53,18 +47,8 @@ class UserController extends Controller
         abort_unless($currentUser->can('users.create'), 403);
 
         $company = $this->tenant->company($currentUser, $request->query('company_id'));
-
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
-
-        $roles = config('access.roles', []);
-        if ($currentUser->type !== 'super_admin') {
-            unset($roles['super_admin']);
-        }
+        $branches = $this->tenant->accessibleBranches($company, $currentUser);
+        $roles = $this->resolveAvailableRoles($currentUser, $company->id);
 
         return view('users.create', compact('company', 'branches', 'roles'));
     }
@@ -77,10 +61,8 @@ class UserController extends Controller
 
         $company = $this->tenant->company($currentUser, $request->input('company_id'));
 
-        $allowedRoles = array_keys(config('access.roles', []));
-        if ($currentUser->type !== 'super_admin') {
-            $allowedRoles = array_diff($allowedRoles, ['super_admin']);
-        }
+        $availableRoles = $this->resolveAvailableRoles($currentUser, $company->id);
+        $allowedRoles = array_keys($availableRoles);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -101,6 +83,10 @@ class UserController extends Controller
             'password' => ['required', 'string', 'min:6', 'confirmed'],
             'is_active' => ['nullable'],
         ]);
+
+        if ($currentUser->isBranchUser() && $currentUser->branch_id) {
+            $validated['branch_id'] = $currentUser->branch_id;
+        }
 
         User::create([
             'company_id' => $company->id,
@@ -124,26 +110,16 @@ class UserController extends Controller
         /** @var User $currentUser */
         $currentUser = $request->user();
         abort_unless($currentUser->can('users.update'), 403);
-
-        abort_if($user->company_id !== $currentUser->company_id, 403);
+        abort_unless($currentUser->canAccessCompany($user->company_id), 403);
+        abort_if($currentUser->isBranchUser() && $currentUser->branch_id && $user->branch_id !== null && (int) $user->branch_id !== (int) $currentUser->branch_id, 403);
 
         if ($user->type === 'super_admin' && $currentUser->type !== 'super_admin') {
             abort(403, 'Cannot edit super admin.');
         }
 
-        $company = $this->tenant->company($currentUser);
-
-        $branches = Branch::query()
-            ->where('company_id', $company->id)
-            ->where('is_active', true)
-            ->orderByDesc('is_head_office')
-            ->orderBy('name')
-            ->get();
-
-        $roles = config('access.roles', []);
-        if ($currentUser->type !== 'super_admin') {
-            unset($roles['super_admin']);
-        }
+        $company = $this->tenant->company($currentUser, $user->company_id);
+        $branches = $this->tenant->accessibleBranches($company, $currentUser);
+        $roles = $this->resolveAvailableRoles($currentUser, $company->id);
 
         return view('users.edit', compact('user', 'company', 'branches', 'roles'));
     }
@@ -153,17 +129,15 @@ class UserController extends Controller
         /** @var User $currentUser */
         $currentUser = $request->user();
         abort_unless($currentUser->can('users.update'), 403);
-
-        abort_if($user->company_id !== $currentUser->company_id, 403);
+        abort_unless($currentUser->canAccessCompany($user->company_id), 403);
+        abort_if($currentUser->isBranchUser() && $currentUser->branch_id && $user->branch_id !== null && (int) $user->branch_id !== (int) $currentUser->branch_id, 403);
 
         if ($user->type === 'super_admin' && $currentUser->type !== 'super_admin') {
             abort(403, 'Cannot edit super admin.');
         }
 
-        $allowedRoles = array_keys(config('access.roles', []));
-        if ($currentUser->type !== 'super_admin') {
-            $allowedRoles = array_diff($allowedRoles, ['super_admin']);
-        }
+        $availableRoles = $this->resolveAvailableRoles($currentUser, $user->company_id);
+        $allowedRoles = array_keys($availableRoles);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -186,6 +160,10 @@ class UserController extends Controller
             'password' => ['nullable', 'string', 'min:6', 'confirmed'],
             'is_active' => ['nullable'],
         ]);
+
+        if ($currentUser->isBranchUser() && $currentUser->branch_id) {
+            $validated['branch_id'] = $currentUser->branch_id;
+        }
 
         $userData = [
             'name' => $validated['name'],
@@ -216,8 +194,8 @@ class UserController extends Controller
         /** @var User $currentUser */
         $currentUser = $request->user();
         abort_unless($currentUser->can('users.update'), 403);
-
-        abort_if($user->company_id !== $currentUser->company_id, 403);
+        abort_unless($currentUser->canAccessCompany($user->company_id), 403);
+        abort_if($currentUser->isBranchUser() && $currentUser->branch_id && $user->branch_id !== null && (int) $user->branch_id !== (int) $currentUser->branch_id, 403);
 
         if ((int) $user->id === (int) $currentUser->id) {
             return back()->with('error', __('messages.cannot_deactivate_self'));
@@ -243,8 +221,8 @@ class UserController extends Controller
         /** @var User $currentUser */
         $currentUser = $request->user();
         abort_unless($currentUser->can('users.delete'), 403);
-
-        abort_if($user->company_id !== $currentUser->company_id, 403);
+        abort_unless($currentUser->canAccessCompany($user->company_id), 403);
+        abort_if($currentUser->isBranchUser() && $currentUser->branch_id && $user->branch_id !== null && (int) $user->branch_id !== (int) $currentUser->branch_id, 403);
 
         if ((int) $user->id === (int) $currentUser->id) {
             return back()->with('error', __('messages.cannot_delete_self'));
@@ -257,5 +235,32 @@ class UserController extends Controller
         $user->delete();
 
         return back()->with('success', __('messages.user_deleted'));
+    }
+
+    /**
+     * @return array<string, array{label: string, permissions: array}>
+     */
+    private function resolveAvailableRoles(User $currentUser, int $companyId): array
+    {
+        $roles = config('access.roles', []);
+        if ($currentUser->type !== 'super_admin') {
+            unset($roles['super_admin']);
+        }
+
+        $customRoleRecords = \App\Models\CompanyRolePermission::query()
+            ->where('company_id', $companyId)
+            ->whereNull('branch_id')
+            ->get();
+
+        foreach ($customRoleRecords as $custom) {
+            if (! isset($roles[$custom->role])) {
+                $roles[$custom->role] = [
+                    'label' => \Illuminate\Support\Str::title(str_replace('_', ' ', $custom->role)),
+                    'permissions' => $custom->permissions ?? [],
+                ];
+            }
+        }
+
+        return $roles;
     }
 }

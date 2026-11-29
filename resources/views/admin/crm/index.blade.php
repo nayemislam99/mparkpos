@@ -1,24 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.all_crm') . ' | ' . config('app.name', 'Micro POS'))
 
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         @if($errors->any())
             <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
                 <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i> Please check form inputs:</div>
@@ -66,7 +52,7 @@
                         <input type="hidden" name="deactivated" value="1">
                     @endif
                     <div class="col-12 col-md-4 col-lg-3">
-                        <select name="branch_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <select name="branch_id" class="form-select form-select-sm select2" onchange="this.form.submit()">
                             <option value="">{{ __('messages.all_types_branches') }}</option>
                             @foreach($branches as $b)
                                 <option value="{{ $b->id }}" {{ (string)$selectedBranchId === (string)$b->id ? 'selected' : '' }}>
@@ -226,7 +212,7 @@
                     </div>
                     <div class="col-12 col-md-6">
                         <label class="form-label fw-semibold" for="addCrmBranch">{{ __('messages.branch') }}</label>
-                        <select id="addCrmBranch" name="branch_id" class="form-select">
+                        <select id="addCrmBranch" name="branch_id" class="form-select select2">
                             <option value="">Head Office (Admin Helper)</option>
                             @foreach($branches as $b)
                                 <option value="{{ $b->id }}">{{ $b->name }}</option>
@@ -235,7 +221,7 @@
                     </div>
                     <div class="col-12 col-md-6">
                         <label class="form-label fw-semibold" for="addCrmRole">{{ __('messages.role_name') }} <span class="text-danger">*</span></label>
-                        <select id="addCrmRole" name="role" class="form-select" required>
+                        <select id="addCrmRole" name="role" class="form-select select2" required>
                             @foreach($allRoles as $roleKey => $roleLabel)
                                 <option value="{{ $roleKey }}" {{ $roleKey === 'manager' ? 'selected' : '' }}>
                                     {{ $roleLabel }}
@@ -295,7 +281,7 @@
                     </div>
                     <div class="col-12 col-md-6">
                         <label class="form-label fw-semibold" for="editCrmBranch">{{ __('messages.branch') }}</label>
-                        <select id="editCrmBranch" name="branch_id" class="form-select">
+                        <select id="editCrmBranch" name="branch_id" class="form-select select2">
                             <option value="">Head Office (Admin Helper)</option>
                             @foreach($branches as $b)
                                 <option value="{{ $b->id }}">{{ $b->name }}</option>
@@ -304,7 +290,7 @@
                     </div>
                     <div class="col-12 col-md-6">
                         <label class="form-label fw-semibold" for="editCrmRole">{{ __('messages.role_name') }} <span class="text-danger">*</span></label>
-                        <select id="editCrmRole" name="role" class="form-select" required>
+                        <select id="editCrmRole" name="role" class="form-select select2" required>
                             @foreach($allRoles as $roleKey => $roleLabel)
                                 <option value="{{ $roleKey }}">{{ $roleLabel }}</option>
                             @endforeach

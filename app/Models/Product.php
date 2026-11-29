@@ -81,4 +81,29 @@ class Product extends Model
     {
         return $this->hasMany(BranchStock::class);
     }
+
+    public function purchaseItems(): HasMany
+    {
+        return $this->hasMany(PurchaseItem::class);
+    }
+
+    public function lots(): HasMany
+    {
+        return $this->hasMany(ProductLot::class);
+    }
+
+    public function activeLots(): HasMany
+    {
+        return $this->hasMany(ProductLot::class)->where('status', 'active')->where('current_quantity', '>', 0);
+    }
+
+    public function latestPurchasePrice(?int $branchId = null): ?float
+    {
+        $item = $this->purchaseItems()
+            ->when($branchId, fn ($q) => $q->whereHas('purchase', fn ($pq) => $pq->where('branch_id', $branchId)))
+            ->latest('id')
+            ->first();
+
+        return $item ? (float) $item->purchase_price : null;
+    }
 }

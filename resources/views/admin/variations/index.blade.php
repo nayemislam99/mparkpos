@@ -1,24 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'Variations | ' . config('app.name', 'Micro POS'))
 
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
             {{-- Header matching Screenshot 11 --}}
             <div class="card-header bg-transparent border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -30,7 +16,7 @@
                 </div>
                 <div>
                     @can('products.create')
-                        <button type="button" class="btn btn-sm btn-primary px-3 fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#addVariationModal">
+                        <button type="button" class="btn btn-sm btn-primary px-3 fw-semibold shadow-sm" data-coreui-toggle="modal" data-coreui-target="#addVariationModal" data-bs-toggle="modal" data-bs-target="#addVariationModal">
                             <i class="bi bi-plus-lg me-1"></i> Add variation
                         </button>
                     @endcan
@@ -97,6 +83,7 @@
                                             data-name="{{ $v->name }}"
                                             data-items="{{ implode(', ', $items) }}"
                                             data-active="{{ $v->is_active ? 1 : 0 }}"
+                                            data-coreui-toggle="modal" data-coreui-target="#editVariationModal"
                                             data-bs-toggle="modal" data-bs-target="#editVariationModal">
                                         Edit
                                     </button>
@@ -114,6 +101,7 @@
                                         <button type="button" class="btn btn-sm btn-outline-primary border-dashed rounded-3 px-3 py-1 fw-semibold add-item-btn"
                                                 data-id="{{ $v->id }}"
                                                 data-name="{{ $v->name }}"
+                                                data-coreui-toggle="modal" data-coreui-target="#addItemModal"
                                                 data-bs-toggle="modal" data-bs-target="#addItemModal">
                                             <i class="bi bi-plus"></i> Add item
                                         </button>
@@ -148,7 +136,7 @@
                 <h5 class="modal-title fw-bold text-body" id="addVariationModalLabel">
                     <i class="bi bi-diagram-3-fill me-1 text-primary"></i> Add Variation
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
@@ -166,7 +154,7 @@
                 </div>
             </div>
             <div class="modal-footer border-top bg-body-tertiary">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-coreui-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold">Save Variation</button>
             </div>
         </form>
@@ -181,7 +169,7 @@
             @method('PUT')
             <div class="modal-header border-bottom bg-body-tertiary">
                 <h5 class="modal-title fw-bold text-body" id="editVariationModalLabel">Edit Variation</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
@@ -199,7 +187,7 @@
                 </div>
             </div>
             <div class="modal-footer border-top bg-body-tertiary">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-coreui-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-teal text-white btn-sm px-4 fw-semibold">Update Variation</button>
             </div>
         </form>
@@ -213,14 +201,14 @@
             @csrf
             <div class="modal-header border-bottom bg-body-tertiary">
                 <h6 class="modal-title fw-bold text-body" id="addItemModalTitle">Add Item</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3">
                 <label class="form-label fw-semibold small text-body" for="singleItemInput">Item Value <span class="text-danger">*</span></label>
                 <input type="text" id="singleItemInput" name="item" class="form-control" required placeholder="e.g. 44, XL, Golden">
             </div>
             <div class="modal-footer border-top bg-body-tertiary p-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-coreui-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm px-3 fw-semibold">Add</button>
             </div>
         </form>
@@ -231,6 +219,21 @@
 @push('js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Explicit click handler for Add Variation button
+    const addVarBtn = document.querySelector('[data-coreui-target="#addVariationModal"], [data-bs-target="#addVariationModal"]');
+    if (addVarBtn) {
+        addVarBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const modalEl = document.getElementById('addVariationModal');
+            if (modalEl) {
+                const modal = (window.coreui && window.coreui.Modal)
+                    ? coreui.Modal.getOrCreateInstance(modalEl)
+                    : (window.bootstrap && window.bootstrap.Modal ? bootstrap.Modal.getOrCreateInstance(modalEl) : null);
+                if (modal) modal.show();
+            }
+        });
+    }
+
     const editBtns = document.querySelectorAll('.edit-var-btn');
     const editForm = document.getElementById('editVariationForm');
     const editName = document.getElementById('editVarNameInput');
@@ -244,6 +247,14 @@ document.addEventListener('DOMContentLoaded', function () {
             editName.value = this.getAttribute('data-name');
             editItems.value = this.getAttribute('data-items');
             editActive.checked = this.getAttribute('data-active') === '1';
+
+            const modalEl = document.getElementById('editVariationModal');
+            if (modalEl) {
+                const modal = (window.coreui && window.coreui.Modal)
+                    ? coreui.Modal.getOrCreateInstance(modalEl)
+                    : (window.bootstrap && window.bootstrap.Modal ? bootstrap.Modal.getOrCreateInstance(modalEl) : null);
+                if (modal) modal.show();
+            }
         });
     });
 
@@ -259,6 +270,14 @@ document.addEventListener('DOMContentLoaded', function () {
             addItemForm.action = `/dashboard/variations/${id}/add-item`;
             addItemTitle.textContent = `Add item to ${name}`;
             singleInput.value = '';
+
+            const modalEl = document.getElementById('addItemModal');
+            if (modalEl) {
+                const modal = (window.coreui && window.coreui.Modal)
+                    ? coreui.Modal.getOrCreateInstance(modalEl)
+                    : (window.bootstrap && window.bootstrap.Modal ? bootstrap.Modal.getOrCreateInstance(modalEl) : null);
+                if (modal) modal.show();
+            }
             setTimeout(() => singleInput.focus(), 300);
         });
     });
