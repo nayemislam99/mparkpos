@@ -18,6 +18,17 @@ class CompanyRolePermission extends Model
         'permissions' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(static function (): void {
+            \App\Providers\AppServiceProvider::clearPermissionsCache();
+        });
+
+        static::deleted(static function (): void {
+            \App\Providers\AppServiceProvider::clearPermissionsCache();
+        });
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

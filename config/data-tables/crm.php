@@ -17,6 +17,8 @@ return [
     'orderable' => ['id', 'name', 'phone', 'advance_balance', 'is_active'],
     'default_order' => ['name', 'asc'],
     'company_scope_column' => 'customers.company_id',
+    'branch_scope_column' => 'customers.branch_id',
+    'allow_null_branch_scope' => true,
     'soft_delete_column' => 'customers.deleted_at',
     'permissions' => [
         'view' => 'customers.view',
@@ -28,8 +30,8 @@ return [
         'name' => 'Customer Name',
         'phone' => 'Phone',
         'email' => 'Email',
-        'advance_balance' => 'Advance (৳)',
-        'opening_balance' => 'Opening Due (৳)',
+        'advance_balance' => 'Advance',
+        'opening_balance' => 'Opening Due',
         'is_active' => 'Status',
     ],
     'filters' => [

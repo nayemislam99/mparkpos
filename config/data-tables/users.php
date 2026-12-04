@@ -19,6 +19,7 @@ return [
     'orderable' => ['id', 'name', 'email', 'type', 'is_active', 'created_at'],
     'default_order' => ['name', 'asc'],
     'company_scope_column' => 'users.company_id',
+    'branch_scope_column' => 'users.branch_id',
     'soft_delete_column' => 'users.deleted_at',
     'permissions' => [
         'view' => 'users.view',
@@ -87,24 +88,32 @@ return [
         $toggleUrl = route('users.toggle', $row->id);
         $deleteUrl = route('users.destroy', $row->id);
 
+        $user = auth()->user();
         $actions = '<div class="d-inline-flex gap-1">';
-        $actions .= '<a href="' . $editUrl . '" class="btn btn-sm btn-teal text-white px-2 py-1" style="border-radius: 6px;" title="' . __('messages.edit') . '"><i class="bi bi-pencil-square me-1"></i>' . __('messages.edit') . '</a>';
+        if ($user?->can('users.update')) {
+            $actions .= '<a href="' . $editUrl . '" class="btn btn-sm btn-teal text-white px-2 py-1" style="border-radius: 6px;" title="' . __('messages.edit') . '"><i class="bi bi-pencil-square"></i></a>';
+        }
 
         if (! $isSelf && ! $isSuper) {
-            $toggleClass = $row->is_active ? 'btn-danger' : 'btn-success';
-            $toggleLabel = $row->is_active ? __('messages.deactivate') : __('messages.activate');
-            $confirmToggle = addslashes(__('messages.confirm_toggle_user_status', ['name' => $row->name]));
-            $actions .= '<form action="' . $toggleUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmToggle . '\');">';
-            $actions .= csrf_field();
-            $actions .= '<button type="submit" class="btn btn-sm ' . $toggleClass . ' text-white px-2 py-1" style="border-radius: 6px;">' . $toggleLabel . '</button>';
-            $actions .= '</form>';
+            if ($user?->can('users.update')) {
+                $toggleClass = $row->is_active ? 'btn-outline-warning' : 'btn-outline-success';
+                $toggleLabel = $row->is_active ? __('messages.deactivate') : __('messages.activate');
+                $toggleIcon = $row->is_active ? '<i class="bi bi-person-slash"></i>' : '<i class="bi bi-person-check"></i>';
+                $confirmToggle = addslashes(__('messages.confirm_toggle_user_status', ['name' => $row->name]));
+                $actions .= '<form action="' . $toggleUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmToggle . '\');">';
+                $actions .= csrf_field();
+                $actions .= '<button type="submit" class="btn btn-sm ' . $toggleClass . ' px-2 py-1" style="border-radius: 6px;" title="' . $toggleLabel . '">' . $toggleIcon . '</button>';
+                $actions .= '</form>';
+            }
 
-            $confirmDelete = addslashes(__('messages.confirm_delete_user', ['name' => $row->name]));
-            $actions .= '<form action="' . $deleteUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmDelete . '\');">';
-            $actions .= csrf_field();
-            $actions .= method_field('DELETE');
-            $actions .= '<button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" style="border-radius: 6px;" title="' . __('messages.delete') . '"><i class="bi bi-trash"></i></button>';
-            $actions .= '</form>';
+            if ($user?->can('users.delete')) {
+                $confirmDelete = addslashes(__('messages.confirm_delete_user', ['name' => $row->name]));
+                $actions .= '<form action="' . $deleteUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmDelete . '\');">';
+                $actions .= csrf_field();
+                $actions .= method_field('DELETE');
+                $actions .= '<button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" style="border-radius: 6px;" title="' . __('messages.delete') . '"><i class="bi bi-trash"></i></button>';
+                $actions .= '</form>';
+            }
         }
 
         $actions .= '</div>';

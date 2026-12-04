@@ -1,24 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', __('messages.all_products') . ' | ' . config('app.name', 'Micro POS'))
 
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
             {{-- Header --}}
             <div class="card-header bg-transparent border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -32,6 +18,9 @@
                     </small>
                 </div>
                 <div class="d-flex align-items-center gap-2">
+                    <a href="{{ route('products.export.pdf', request()->query()) }}" target="_blank" class="btn btn-sm btn-outline-danger px-3 fw-semibold shadow-sm">
+                        <i class="bi bi-file-earmark-pdf me-1"></i> Combined PDF
+                    </a>
                     <a href="{{ route('products.csv-upload') }}" class="btn btn-sm btn-teal text-white px-3 fw-semibold shadow-sm">
                         <i class="bi bi-file-earmark-spreadsheet me-1"></i> {{ __('messages.csv_import_export') }}
                     </a>
@@ -53,7 +42,7 @@
             <div class="card-body pb-0 pt-3 border-bottom bg-body-tertiary">
                 <form action="{{ route('products.index') }}" method="GET" class="row g-2 align-items-center mb-3">
                     <div class="col-12 col-md-3 col-lg-2">
-                        <select name="category_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <select name="category_id" class="form-select form-select-sm select2" onchange="this.form.submit()">
                             <option value="">{{ __('messages.all_categories') }}</option>
                             @foreach($categories as $c)
                                 <option value="{{ $c->id }}" {{ (string)$categoryId === (string)$c->id ? 'selected' : '' }}>{{ $c->name }}</option>
@@ -61,7 +50,7 @@
                         </select>
                     </div>
                     <div class="col-12 col-md-3 col-lg-2">
-                        <select name="brand_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <select name="brand_id" class="form-select form-select-sm select2" onchange="this.form.submit()">
                             <option value="">{{ __('messages.all_brands') }}</option>
                             @foreach($brands as $b)
                                 <option value="{{ $b->id }}" {{ (string)$brandId === (string)$b->id ? 'selected' : '' }}>{{ $b->name }}</option>
@@ -69,7 +58,7 @@
                         </select>
                     </div>
                     <div class="col-12 col-md-3 col-lg-2">
-                        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <select name="status" class="form-select form-select-sm select2" onchange="this.form.submit()">
                             <option value="">{{ __('messages.status') }}: {{ __('messages.all') }}</option>
                             <option value="1" {{ $status === '1' ? 'selected' : '' }}>{{ __('messages.active') }}</option>
                             <option value="0" {{ $status === '0' ? 'selected' : '' }}>{{ __('messages.inactive') }}</option>
@@ -101,7 +90,6 @@
                             <th>{{ __('messages.table_brand_category') }}</th>
                             <th>{{ __('messages.table_cost_price') }}</th>
                             <th>{{ __('messages.table_sale_price') }}</th>
-                            <th>{{ __('messages.table_stock') }}</th>
                             <th>{{ __('messages.table_status') }}</th>
                             <th class="text-end pe-3" style="width: 140px;">{{ __('messages.table_actions') }}</th>
                         </tr>
@@ -109,7 +97,9 @@
                     <tbody>
                         @forelse($products as $index => $prod)
                             @php
-                                $currentStock = $prod->branchStocks->sum('quantity');
+                                $currentStock = auth()->user()->isBranchUser() && auth()->user()->branch_id
+                                    ? $prod->branchStocks->where('branch_id', auth()->user()->branch_id)->sum('quantity')
+                                    : $prod->branchStocks->sum('quantity');
                                 $isLowStock = $prod->track_stock && $currentStock <= $prod->alert_quantity;
                             @endphp
                             <tr>
@@ -138,19 +128,10 @@
                                     <small class="text-body-secondary">{{ $prod->category?->name ?: __('messages.uncategorized') }}</small>
                                 </td>
                                 <td class="text-secondary">
-                                    ৳ {{ number_format($prod->cost_price, 2) }}
+                                    {{ number_format($prod->cost_price, 2) }}
                                 </td>
                                 <td>
-                                    <span class="fw-bold text-primary">৳ {{ number_format($prod->sale_price, 2) }}</span>
-                                </td>
-                                <td>
-                                    @if($prod->track_stock)
-                                        <span class="badge {{ $isLowStock ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle' }} px-2 py-1 rounded-pill">
-                                            {{ $currentStock }} {{ $prod->unitType?->name ?: $prod->unit }}
-                                        </span>
-                                    @else
-                                        <span class="badge bg-body-tertiary text-body border">{{ __('messages.no_limit') }}</span>
-                                    @endif
+                                    <span class="fw-bold text-primary">{{ number_format($prod->sale_price, 2) }}</span>
                                 </td>
                                 <td>
                                     @if($prod->is_active)
@@ -161,18 +142,32 @@
                                 </td>
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex gap-1">
-                                        <form action="{{ route('products.toggle', $prod->id) }}" method="POST" class="d-inline">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-teal text-white" title="{{ $prod->is_active ? __('messages.deactivate') : __('messages.activate') }}">
-                                                {{ $prod->is_active ? __('messages.deactivate') : __('messages.activate') }}
-                                            </button>
-                                        </form>
+                                        @can('products.update')
+                                            <a href="{{ route('products.edit', $prod) }}" class="btn btn-sm btn-outline-primary px-2 py-1" style="border-radius: 6px;" title="{{ __('messages.edit') }}">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a>
+                                            <form action="{{ route('products.toggle', $prod->id) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm {{ $prod->is_active ? 'btn-outline-warning' : 'btn-outline-success' }} px-2 py-1" style="border-radius: 6px;" title="{{ $prod->is_active ? __('messages.deactivate') : __('messages.activate') }}">
+                                                    <i class="bi {{ $prod->is_active ? 'bi-slash-circle' : 'bi-check-circle' }}"></i>
+                                                </button>
+                                            </form>
+                                        @endcan
+                                        @can('products.delete')
+                                            <form action="{{ route('products.destroy', $prod) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ addslashes(__('messages.confirm_delete', ['name' => $prod->name])) }}');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" style="border-radius: 6px;" title="{{ __('messages.delete') }}">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="text-center py-5 text-muted">
+                                <td colspan="7" class="text-center py-5 text-muted">
                                     <i class="bi bi-basket fs-1 d-block mb-2 text-secondary"></i>
                                     {{ __('messages.no_products_found') }}
                                 </td>

@@ -1,24 +1,26 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'All Branch | ' . config('app.name', 'Micro POS'))
 
 @section('content')
     <div class="row">
-        <div class="col-12 px-4">
-            @if(session('success'))
+        @if(session('success'))
+            <div class="col-12 px-4 mb-2">
                 <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
                     <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
-            @endif
-
-            @if(session('error'))
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="col-12 px-4 mb-2">
                 <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
                     <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
-            @endif
-
+            </div>
+        @endif
+        <div class="col-12 px-4">
             <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
                 <div class="card-header bg-transparent border-0 d-flex flex-wrap align-items-center justify-content-between pt-4 px-4 pb-2">
                     <div>
@@ -234,7 +236,7 @@
     };
 
     window.branchActionsRenderer = function(data, type, row) {
-        return '<button type="button" class="btn btn-sm btn-teal px-3" onclick="openEditBranchModal(' + row.id + ')" style="border-radius: 6px;">Edit</button>';
+        return '<button type="button" class="btn btn-sm btn-teal px-2 py-1" onclick="openEditBranchModal(' + row.id + ')" style="border-radius: 6px;" title="Edit"><i class="bi bi-pencil-square"></i></button>';
     };
 
     window.openEditBranchModal = function(id) {

@@ -5,11 +5,15 @@ namespace App\Services\Pos;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\Inventory\LotStockEngine;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PosCheckoutService
 {
+    public function __construct(
+        private LotStockEngine $lotEngine,
+    ) {}
     public function checkout(
         User $user,
         Company $company,
@@ -131,6 +135,38 @@ class PosCheckoutService
                 ]);
             }
 
+            $advanceTendered = array_sum(array_map(
+                static fn (array $payment): float => $payment['method'] === 'advance' ? (float) $payment['amount'] : 0,
+                $payments,
+            ));
+            if ($advanceTendered > 0) {
+                if (! $customer) {
+                    throw ValidationException::withMessages([
+                        (isset($data['payments']) ? 'payments' : 'payment.method') => 'Advance payment is only available for registered customers.',
+                    ]);
+                }
+                $customerAdvanceBalance = (float) ($customer->advance_balance ?? 0);
+                if ($advanceTendered > $customerAdvanceBalance) {
+                    throw ValidationException::withMessages([
+                        (isset($data['payments']) ? 'payments' : 'payment.amount') => 'Customer advance balance (৳'.number_format($customerAdvanceBalance, 2).') is insufficient for advance payment of ৳'.number_format($advanceTendered, 2).'.',
+                    ]);
+                }
+            }
+
+            if ($customer && $dueTotal > 0 && (float) ($customer->due_limit ?? 0) > 0) {
+                $currentDue = (float) ($customer->opening_balance ?? 0) + (float) DB::table('sales')
+                    ->where('company_id', $company->id)
+                    ->where('customer_id', $customer->id)
+                    ->where('payment_status', '!=', 'paid')
+                    ->where('status', 'completed')
+                    ->sum('due_total');
+                if ($currentDue + $dueTotal > (float) $customer->due_limit) {
+                    throw ValidationException::withMessages([
+                        (isset($data['payments']) ? 'payments' : 'payment.amount') => 'Customer credit limit of ৳'.number_format((float) $customer->due_limit, 2).' exceeded. Current due: ৳'.number_format($currentDue, 2).', new invoice due: ৳'.number_format($dueTotal, 2).', total would be: ৳'.number_format($currentDue + $dueTotal, 2).'.',
+                    ]);
+                }
+            }
+
             $cashTendered = array_sum(array_map(
                 static fn (array $payment): float => $payment['method'] === 'cash' ? $payment['amount'] : 0,
                 $payments,
@@ -170,7 +206,7 @@ class PosCheckoutService
 
             foreach ($items as $item) {
                 $product = $item['product'];
-                DB::table('sale_items')->insert([
+                $saleItemId = DB::table('sale_items')->insertGetId([
                     'company_id' => $company->id,
                     'sale_id' => $saleId,
                     'product_id' => $product->id,
@@ -215,6 +251,22 @@ class PosCheckoutService
                         ]);
                     }
 
+                    // Deduct stock lot-wise using FIFO
+                    $lotAllocations = $this->lotEngine->deductFifo(
+                        company: $company,
+                        branchId: $branch->id,
+                        productId: $product->id,
+                        quantityToDeduct: $item['quantity'],
+                        preferredSalePrice: $item['unit_price']
+                    );
+                    $this->lotEngine->recordSaleItemLots(
+                        companyId: $company->id,
+                        saleId: $saleId,
+                        saleItemId: $saleItemId,
+                        productId: $product->id,
+                        allocations: $lotAllocations
+                    );
+
                     DB::table('stock_movements')->insert([
                         'company_id' => $company->id,
                         'branch_id' => $branch->id,
@@ -257,11 +309,46 @@ class PosCheckoutService
                 }
             }
 
+            if ($customer && $advanceTendered > 0) {
+                DB::table('customers')->where('id', $customer->id)->decrement('advance_balance', $advanceTendered);
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('customer_payments')) {
+                    DB::table('customer_payments')->insert([
+                        'company_id' => $company->id,
+                        'branch_id' => $branch->id,
+                        'customer_id' => $customer->id,
+                        'received_by' => $user->id,
+                        'amount' => -$advanceTendered,
+                        'method' => 'advance',
+                        'reference_no' => $invoiceNumber,
+                        'note' => 'Used advance balance for POS sale invoice '.$invoiceNumber,
+                        'paid_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+            }
+
+            $updatedCustomer = null;
+            if ($customer) {
+                $updatedCustomer = DB::table('customers')->where('company_id', $company->id)->where('id', $customer->id)->first();
+                if ($updatedCustomer) {
+                    $saleDue = (float) DB::table('sales')
+                        ->where('company_id', $company->id)
+                        ->where('customer_id', $customer->id)
+                        ->where('payment_status', '!=', 'paid')
+                        ->where('status', 'completed')
+                        ->sum('due_total');
+                    $updatedCustomer->outstanding_due = (float) ($updatedCustomer->opening_balance ?? 0) + $saleDue;
+                }
+            }
+
             return [
                 'sale' => DB::table('sales')->where('company_id', $company->id)->where('id', $saleId)->first(),
                 'items' => DB::table('sale_items')->where('company_id', $company->id)->where('sale_id', $saleId)->get(),
                 'payments' => DB::table('sale_payments')->where('company_id', $company->id)->where('sale_id', $saleId)->get(),
                 'change' => $change,
+                'customer' => $updatedCustomer,
             ];
         }, attempts: 3);
     }

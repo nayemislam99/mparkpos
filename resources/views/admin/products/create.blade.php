@@ -1,17 +1,10 @@
-﻿@extends('admin.layouts.dashboard')
+@extends('admin.layouts.dashboard')
 
 @section('title', 'Add Product | ' . config('app.name', 'Micro POS'))
 
 @section('content')
 <div class="row">
     <div class="col-12 px-4">
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-
         @if($errors->any())
             <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
                 <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i> Please check errors:</div>
@@ -65,7 +58,7 @@
                                             + New
                                         </button>
                                     </div>
-                                    <select id="prodBrand" name="brand_id" class="form-select form-select-sm">
+                                    <select id="prodBrand" name="brand_id" class="form-select form-select-sm select2">
                                         <option value="">-- Select Brand --</option>
                                         @foreach($brands as $b)
                                             <option value="{{ $b->id }}" {{ old('brand_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
@@ -79,7 +72,7 @@
                                             + New
                                         </button>
                                     </div>
-                                    <select id="prodCat" name="category_id" class="form-select form-select-sm">
+                                    <select id="prodCat" name="category_id" class="form-select form-select-sm select2">
                                         <option value="">-- Select Category --</option>
                                         @foreach($categories as $c)
                                             <option value="{{ $c->id }}" {{ old('category_id') == $c->id ? 'selected' : '' }}>{{ $c->name }}</option>
@@ -93,7 +86,7 @@
                                             + New
                                         </button>
                                     </div>
-                                    <select id="prodUnit" name="unit_id" class="form-select form-select-sm" required>
+                                    <select id="prodUnit" name="unit_id" class="form-select form-select-sm select2" required>
                                         <option value="">-- Select Unit Type --</option>
                                         @foreach($unitTypes as $u)
                                             <option value="{{ $u->id }}" {{ old('unit_id') == $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
@@ -371,7 +364,7 @@
                             </div>
                             <div>
                                 <label class="form-label small fw-semibold" for="initialBranchSelect">Branch for Opening Stock</label>
-                                <select id="initialBranchSelect" name="initial_branch_id" class="form-select form-select-sm">
+                                <select id="initialBranchSelect" name="initial_branch_id" class="form-select form-select-sm select2">
                                     @foreach($branches as $br)
                                         <option value="{{ $br->id }}">{{ $br->name }}</option>
                                     @endforeach

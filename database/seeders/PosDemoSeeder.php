@@ -45,6 +45,8 @@ class PosDemoSeeder extends Seeder
             ['sku' => 'GRC-1003', 'barcode' => '8901000000066', 'name' => 'Free-range Eggs (12 pcs)', 'brand' => 'Daily Farm', 'category' => 'Grocery', 'price' => 210, 'cost' => 175, 'unit' => 'box', 'stock' => 12],
         ];
 
+        $lotEngine = app(\App\Services\Inventory\LotStockEngine::class);
+
         foreach ($products as $product) {
             $existing = DB::table('products')
                 ->where('company_id', $company->id)
@@ -77,11 +79,56 @@ class PosDemoSeeder extends Seeder
                 ['company_id' => $company->id, 'branch_id' => $branch->id, 'product_id' => $productId],
                 ['quantity' => $product['stock'], 'updated_at' => now(), 'created_at' => now()],
             );
+
+            // Seed active lot for the product
+            $productModel = \App\Models\Product::find($productId);
+            if ($productModel) {
+                $existingLot = DB::table('product_lots')
+                    ->where('company_id', $company->id)
+                    ->where('branch_id', $branch->id)
+                    ->where('product_id', $productId)
+                    ->where('status', 'active')
+                    ->first();
+                if (! $existingLot) {
+                    $lotEngine->recordStockIn(
+                        company: $company,
+                        branchId: $branch->id,
+                        product: $productModel,
+                        quantity: (float) $product['stock'],
+                        costPrice: (float) $product['cost'],
+                        salePrice: (float) $product['price'],
+                        lotNumber: 'LOT-' . $product['sku'] . '-01',
+                        receivedDate: now()->subDays(5)
+                    );
+                }
+            }
         }
 
         foreach ([
-            ['name' => 'Nusrat Jahan', 'phone' => '01700000001', 'email' => 'nusrat@example.test'],
-            ['name' => 'Rahim Uddin', 'phone' => '01700000002', 'email' => 'rahim@example.test'],
+            [
+                'name' => 'Nusrat Jahan',
+                'phone' => '01700000001',
+                'email' => 'nusrat@example.test',
+                'advance_balance' => 1500.00,
+                'due_limit' => 50000.00,
+                'opening_balance' => 0.00,
+            ],
+            [
+                'name' => 'Rahim Uddin',
+                'phone' => '01700000002',
+                'email' => 'rahim@example.test',
+                'advance_balance' => 0.00,
+                'due_limit' => 10000.00,
+                'opening_balance' => 1250.00,
+            ],
+            [
+                'name' => 'Tanvir Hossain',
+                'phone' => '01700000003',
+                'email' => 'tanvir@example.test',
+                'advance_balance' => 500.00,
+                'due_limit' => 15000.00,
+                'opening_balance' => 450.00,
+            ],
         ] as $customer) {
             DB::table('customers')->updateOrInsert(
                 ['company_id' => $company->id, 'phone' => $customer['phone']],

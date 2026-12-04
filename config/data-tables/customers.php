@@ -26,6 +26,8 @@ return [
     'orderable' => ['id', 'name', 'phone', 'customer_type', 'opening_balance', 'advance_balance', 'is_active', 'created_at'],
     'default_order' => ['name', 'asc'],
     'company_scope_column' => 'customers.company_id',
+    'branch_scope_column' => 'customers.branch_id',
+    'allow_null_branch_scope' => true,
     'soft_delete_column' => 'customers.deleted_at',
     'permissions' => [
         'view' => 'customers.view',
@@ -78,20 +80,20 @@ return [
         $row->raw_due = $totalDue;
 
         if ($totalDue > 0) {
-            $row->due_display = '<span class="badge bg-danger text-white fs-6 px-2.5 py-1">৳ ' . number_format($totalDue, 2) . '</span>';
+            $row->due_display = '<span class="badge bg-danger text-white fs-6 px-2.5 py-1">' . number_format($totalDue, 2) . '</span>';
         } else {
-            $row->due_display = '<span class="text-body-secondary fw-semibold">৳ 0.00</span>';
+            $row->due_display = '<span class="text-body-secondary fw-semibold">0.00</span>';
         }
 
         $advance = (float) $row->advance_balance;
         if ($advance > 0) {
-            $row->advance_display = '<span class="badge bg-success text-white fs-6 px-2.5 py-1">৳ ' . number_format($advance, 2) . '</span>';
+            $row->advance_display = '<span class="badge bg-success text-white fs-6 px-2.5 py-1">' . number_format($advance, 2) . '</span>';
         } else {
-            $row->advance_display = '<span class="text-body-secondary fw-semibold">৳ 0.00</span>';
+            $row->advance_display = '<span class="text-body-secondary fw-semibold">0.00</span>';
         }
 
         $dueLimit = (float) $row->due_limit;
-        $row->due_limit_display = $dueLimit > 0 ? '<span class="text-body fw-semibold">৳ ' . number_format($dueLimit, 2) . '</span>' : '<span class="text-body-secondary">—</span>';
+        $row->due_limit_display = $dueLimit > 0 ? '<span class="text-body fw-semibold">' . number_format($dueLimit, 2) . '</span>' : '<span class="text-body-secondary">—</span>';
 
         if (! empty($row->branch_id)) {
             $branchName = DB::table('branches')->where('id', $row->branch_id)->value('name');
@@ -112,38 +114,47 @@ return [
         $toggleUrl = route('customers.toggle', $row->id);
         $deleteUrl = route('customers.destroy', $row->id);
 
+        $user = auth()->user();
         $actions = '<div class="d-inline-flex align-items-center gap-1 text-nowrap" style="white-space: nowrap;">';
 
         // Collect Due button (opens modal with customer data)
-        $collectDueLabel = __('messages.collect_due');
-        $actions .= '<button type="button" class="btn btn-sm btn-success text-white px-2 py-1 text-nowrap js-collect-due-btn" ' .
-            'data-id="' . $row->id . '" ' .
-            'data-name="' . e($row->name) . '" ' .
-            'data-phone="' . e($row->phone) . '" ' .
-            'data-due="' . $totalDue . '" ' .
-            'style="border-radius: 6px;" title="' . $collectDueLabel . '">' .
-            '<i class="bi bi-cash-stack me-1"></i>' . $collectDueLabel . '</button>';
+        if ($user?->can('sales.collect_payment') || $user?->can('customers.update')) {
+            $collectDueLabel = __('messages.collect_due');
+            $actions .= '<button type="button" class="btn btn-sm btn-success text-white px-2 py-1 text-nowrap js-collect-due-btn" ' .
+                'data-id="' . $row->id . '" ' .
+                'data-name="' . e($row->name) . '" ' .
+                'data-phone="' . e($row->phone) . '" ' .
+                'data-due="' . $totalDue . '" ' .
+                'style="border-radius: 6px;" title="' . $collectDueLabel . '">' .
+                '<i class="bi bi-cash-stack"></i></button>';
+        }
 
         // Edit button
-        $actions .= '<a href="' . $editUrl . '" class="btn btn-sm btn-outline-primary px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . __('messages.edit') . '"><i class="bi bi-pencil-square me-1"></i>' . __('messages.edit') . '</a>';
+        if ($user?->can('customers.update')) {
+            $actions .= '<a href="' . $editUrl . '" class="btn btn-sm btn-outline-primary px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . __('messages.edit') . '"><i class="bi bi-pencil-square"></i></a>';
+        }
 
         // Toggle Status
-        $toggleBtnClass = $row->is_active ? 'btn-outline-warning' : 'btn-outline-success';
-        $toggleLabel = $row->is_active ? __('messages.deactivate') : __('messages.activate');
-        $toggleIcon = $row->is_active ? '<i class="bi bi-person-slash"></i>' : '<i class="bi bi-person-check"></i>';
-        $confirmToggle = addslashes(__('messages.confirm_toggle_customer_status', ['name' => $row->name]));
-        $actions .= '<form action="' . $toggleUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmToggle . '\');">';
-        $actions .= csrf_field();
-        $actions .= '<button type="submit" class="btn btn-sm ' . $toggleBtnClass . ' px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . $toggleLabel . '">' . $toggleIcon . '</button>';
-        $actions .= '</form>';
+        if ($user?->can('customers.update')) {
+            $toggleBtnClass = $row->is_active ? 'btn-outline-warning' : 'btn-outline-success';
+            $toggleLabel = $row->is_active ? __('messages.deactivate') : __('messages.activate');
+            $toggleIcon = $row->is_active ? '<i class="bi bi-person-slash"></i>' : '<i class="bi bi-person-check"></i>';
+            $confirmToggle = addslashes(__('messages.confirm_toggle_customer_status', ['name' => $row->name]));
+            $actions .= '<form action="' . $toggleUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmToggle . '\');">';
+            $actions .= csrf_field();
+            $actions .= '<button type="submit" class="btn btn-sm ' . $toggleBtnClass . ' px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . $toggleLabel . '">' . $toggleIcon . '</button>';
+            $actions .= '</form>';
+        }
 
         // Delete button
-        $confirmDelete = addslashes(__('messages.confirm_delete_customer', ['name' => $row->name]));
-        $actions .= '<form action="' . $deleteUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmDelete . '\');">';
-        $actions .= csrf_field();
-        $actions .= method_field('DELETE');
-        $actions .= '<button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . __('messages.delete') . '"><i class="bi bi-trash"></i></button>';
-        $actions .= '</form>';
+        if ($user?->can('customers.delete')) {
+            $confirmDelete = addslashes(__('messages.confirm_delete_customer', ['name' => $row->name]));
+            $actions .= '<form action="' . $deleteUrl . '" method="POST" class="d-inline" onsubmit="return confirm(\'' . $confirmDelete . '\');">';
+            $actions .= csrf_field();
+            $actions .= method_field('DELETE');
+            $actions .= '<button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1 text-nowrap" style="border-radius: 6px;" title="' . __('messages.delete') . '"><i class="bi bi-trash"></i></button>';
+            $actions .= '</form>';
+        }
 
         $actions .= '</div>';
         $row->actions = $actions;

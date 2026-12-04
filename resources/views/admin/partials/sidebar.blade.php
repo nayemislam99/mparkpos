@@ -14,12 +14,22 @@
 
     <ul class="sidebar-nav" data-coreui="navigation" data-simplebar="">
         @foreach (config('access.menu', []) as $section)
-            @php($visibleMenuItems = collect($section['items'])->filter(fn ($item) => auth()->user()->can($item['permission'])))
+            @php
+                $visibleMenuItems = collect($section['items'])->filter(function ($item) {
+                    if (!empty($item['super_admin_only']) && !auth()->user()?->isSuperAdmin()) {
+                        return false;
+                    }
+                    return auth()->user()->can($item['permission']);
+                });
+            @endphp
             @if ($visibleMenuItems->isNotEmpty())
                 @include('admin.partials.sidebar-menu-items', ['items' => $visibleMenuItems->all()])
             @endif
         @endforeach
     </ul>
+
+    {{-- Sticky Operating Tenant Bar at Bottom --}}
+    @include('admin.partials.sidebar-tenant-card')
 
     <div class="sidebar-footer border-top d-none d-md-flex">
         <button class="sidebar-toggler" type="button" data-coreui-toggle="unfoldable"></button>

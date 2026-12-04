@@ -12,6 +12,21 @@ use Illuminate\Support\ServiceProvider;
 class AppServiceProvider extends ServiceProvider
 {
     /**
+     * In-memory cache for resolved custom role permissions.
+     *
+     * @var array<string, array|null>
+     */
+    public static array $customPermissionsCache = [];
+
+    /**
+     * Flush custom permissions cache.
+     */
+    public static function clearPermissionsCache(): void
+    {
+        self::$customPermissionsCache = [];
+    }
+
+    /**
      * Register any application services.
      */
     public function register(): void
@@ -37,10 +52,9 @@ class AppServiceProvider extends ServiceProvider
                         return true;
                     }
 
-                    static $customPermissionsCache = [];
                     $cacheKey = "{$user->company_id}_{$user->branch_id}_{$user->type}";
 
-                    if (! array_key_exists($cacheKey, $customPermissionsCache)) {
+                    if (! array_key_exists($cacheKey, self::$customPermissionsCache)) {
                         $customPermissions = null;
                         try {
                             if (Schema::hasTable('company_role_permissions')) {
@@ -60,10 +74,10 @@ class AppServiceProvider extends ServiceProvider
                             $customPermissions = null;
                         }
 
-                        $customPermissionsCache[$cacheKey] = $customPermissions;
+                        self::$customPermissionsCache[$cacheKey] = $customPermissions;
                     }
 
-                    $grants = $customPermissionsCache[$cacheKey]
+                    $grants = self::$customPermissionsCache[$cacheKey]
                         ?? config("access.roles.{$user->type}.permissions", []);
 
                     return in_array('*', $grants, true) || in_array($permission, $grants, true);

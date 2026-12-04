@@ -78,6 +78,49 @@ class User extends Authenticatable
 
     public function isStoreAdmin(): bool
     {
-        return $this->type === 'store_admin';
+        return in_array($this->type, ['store_admin', 'company_admin'], true);
+    }
+
+    public function isCompanyOwner(): bool
+    {
+        return $this->isStoreAdmin();
+    }
+
+    public function isBranchUser(): bool
+    {
+        return ! $this->isSuperAdmin() && ! $this->isStoreAdmin();
+    }
+
+    public function canAccessCompany(mixed $companyId): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $id = $companyId instanceof Company ? $companyId->id : (int) $companyId;
+
+        return (int) $this->company_id === $id;
+    }
+
+    public function canAccessBranch(mixed $branch): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $branchModel = $branch instanceof Branch ? $branch : Branch::find($branch);
+        if (! $branchModel) {
+            return false;
+        }
+
+        if ((int) $this->company_id !== (int) $branchModel->company_id) {
+            return false;
+        }
+
+        if ($this->isStoreAdmin()) {
+            return true;
+        }
+
+        return (int) $this->branch_id === (int) $branchModel->id;
     }
 }

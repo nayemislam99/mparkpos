@@ -17,6 +17,7 @@ return [
     'orderable' => ['id', 'name', 'code', 'is_head_office', 'is_active'],
     'default_order' => ['name', 'asc'],
     'company_scope_column' => 'branches.company_id',
+    'branch_scope_column' => 'branches.id',
     'soft_delete_column' => 'branches.deleted_at',
     'permissions' => [
         'view' => 'branches.view',
@@ -46,7 +47,23 @@ return [
         $phone = ! empty($row->phone) ? '<div class="text-body-secondary small">'.e($row->phone).'</div>' : '';
         $row->branch_display = '<div class="fw-bold text-dark">'.$name.'</div>'.$phone;
         $row->address_display = ! empty($row->address) ? '<span class="text-body-secondary">'.e($row->address).'</span>' : '<span class="text-muted">-</span>';
-        $row->actions = '<button type="button" class="btn btn-sm btn-teal px-3" onclick="openEditBranchModal('.$row->id.')" style="border-radius: 6px;">Edit</button>';
+
+        $user = auth()->user();
+        $actions = '<div class="d-inline-flex gap-1">';
+        if ($user?->can('branches.update')) {
+            $actions .= '<button type="button" class="btn btn-sm btn-teal text-white px-2 py-1" onclick="openEditBranchModal('.$row->id.')" style="border-radius: 6px;" title="'.__('messages.edit').'"><i class="bi bi-pencil-square"></i></button>';
+        }
+        if ($user?->can('branches.delete') && empty($row->is_head_office)) {
+            $deleteUrl = route('branches.destroy', $row->id);
+            $confirmDelete = addslashes(__('messages.confirm_delete_branch', ['name' => $row->name]));
+            $actions .= '<form action="'.$deleteUrl.'" method="POST" class="d-inline" onsubmit="return confirm(\''.$confirmDelete.'\');">';
+            $actions .= csrf_field();
+            $actions .= method_field('DELETE');
+            $actions .= '<button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" style="border-radius: 6px;" title="'.__('messages.delete').'"><i class="bi bi-trash"></i></button>';
+            $actions .= '</form>';
+        }
+        $actions .= '</div>';
+        $row->actions = $actions;
 
         return $row;
     },

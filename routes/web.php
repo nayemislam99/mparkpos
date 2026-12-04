@@ -7,6 +7,7 @@ use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchRolePermissionController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\CrmController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
@@ -16,6 +17,8 @@ use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\PosTerminalController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitTypeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VariationController;
@@ -41,6 +44,19 @@ Route::prefix('/dashboard')->middleware(['auth'])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])
         ->middleware('can:dashboard.view')
         ->name('dashboard.index');
+
+    // Super Admin: Companies / Tenants Store Management
+    Route::controller(CompanyController::class)->prefix('/companies')->name('companies.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{company}/edit', 'edit')->name('edit');
+        Route::put('/{company}', 'update')->name('update');
+        Route::post('/{company}/toggle', 'toggleStatus')->name('toggle');
+    });
+
+    Route::get('/tenants/switch/{company}', [CompanyController::class, 'switchTenant'])->name('tenants.switch');
+    Route::get('/tenants/reset', [CompanyController::class, 'resetTenant'])->name('tenants.reset');
 
     Route::get('/dt/{key}', [DataTableController::class, 'handle'])->name('dt.handle');
     Route::get('/dt/{key}/export/{format}/{language?}', [DataTableExportController::class, 'download'])
@@ -108,8 +124,9 @@ Route::prefix('/dashboard')->middleware(['auth'])->group(function () {
         Route::post('/users/{crmUser}/login', 'loginAs')->middleware('can:users.view')->name('users.login');
     });
 
-    // Universal Barcode Search API (Used by Barcode Print, POS, Purchase, Damage, Return)
+    // Universal Barcode Search API (Used by Barcode Print, POS, Purchase, Damage, Return, Transfer, Adjustment)
     Route::get('/api/barcode-search', [BarcodeSearchController::class, 'search'])->name('api.barcode-search');
+    Route::get('/products/search-engine', [BarcodeSearchController::class, 'search'])->name('products.search-engine');
 
     // Products Management
     Route::prefix('/products')->name('products.')->controller(ProductController::class)->group(function () {
@@ -118,12 +135,15 @@ Route::prefix('/dashboard')->middleware(['auth'])->group(function () {
         Route::post('/', 'store')->middleware('can:products.create')->name('store');
         Route::get('/upload-csv', 'uploadCsvView')->middleware('can:products.create')->name('csv-upload');
         Route::get('/export/csv', 'exportCsv')->middleware('can:products.view')->name('export.csv');
+        Route::get('/export-pdf', 'exportPdf')->middleware('can:products.view')->name('export.pdf');
         Route::get('/sample/csv', 'sampleCsv')->middleware('can:products.create')->name('sample.csv');
         Route::post('/import/csv', 'importCsv')->middleware('can:products.create')->name('import.csv');
-        Route::post('/{product}/toggle', 'toggleStatus')->middleware('can:products.update')->name('toggle');
-        Route::delete('/{product}', 'destroy')->middleware('can:products.delete')->name('destroy');
         Route::get('/generate-sku', 'generateSku')->name('generate-sku');
         Route::get('/generate-barcode', 'generateBarcode')->name('generate-barcode');
+        Route::get('/{product}/edit', 'edit')->middleware('can:products.update')->name('edit');
+        Route::put('/{product}', 'update')->middleware('can:products.update')->name('update');
+        Route::post('/{product}/toggle', 'toggleStatus')->middleware('can:products.update')->name('toggle');
+        Route::delete('/{product}', 'destroy')->middleware('can:products.delete')->name('destroy');
     });
 
     // Brands Management
@@ -182,6 +202,47 @@ Route::prefix('/dashboard')->middleware(['auth'])->group(function () {
         Route::get('/report', 'report')->middleware('can:products.view')->name('report');
     });
 
+    // Suppliers Management & Ledger
+    Route::prefix('/suppliers')->name('suppliers.')->controller(SupplierController::class)->group(function () {
+        Route::get('/', 'index')->middleware('can:suppliers.view')->name('index');
+        Route::get('/create', 'create')->middleware('can:suppliers.create')->name('create');
+        Route::post('/', 'store')->middleware('can:suppliers.create')->name('store');
+        Route::get('/ledger-table', 'ledgerTable')->middleware('can:suppliers.view')->name('ledger-table');
+        Route::get('/due-payments', 'duePaymentsList')->middleware('can:suppliers.view')->name('due-payments');
+        Route::get('/advance-payments', 'advancePaymentsList')->middleware('can:suppliers.view')->name('advance-payments');
+        Route::get('/export/csv', 'exportCsv')->middleware('can:suppliers.view')->name('export.csv');
+        Route::get('/export-pdf', 'exportPdf')->middleware('can:suppliers.view')->name('export.pdf');
+        Route::get('/sample/csv', 'sampleCsv')->middleware('can:suppliers.create')->name('sample.csv');
+        Route::post('/import/csv', 'importCsv')->middleware('can:suppliers.create')->name('import.csv');
+        Route::get('/{supplier}', 'show')->middleware('can:suppliers.view')->name('show');
+        Route::get('/{supplier}/edit', 'edit')->middleware('can:suppliers.update')->name('edit');
+        Route::put('/{supplier}', 'update')->middleware('can:suppliers.update')->name('update');
+        Route::post('/{supplier}/toggle', 'toggleStatus')->middleware('can:suppliers.update')->name('toggle');
+        Route::delete('/{supplier}', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
+        Route::post('/{supplier}/pay-due', 'payDue')->middleware('can:suppliers.pay')->name('pay-due');
+        Route::post('/{supplier}/pay-advance', 'payAdvance')->middleware('can:suppliers.pay')->name('pay-advance');
+    });
+
+    // Purchases & Stock In Management
+    Route::prefix('/purchases')->name('purchases.')->controller(PurchaseController::class)->group(function () {
+        Route::get('/', 'index')->middleware('can:purchases.view')->name('index');
+        Route::get('/create', 'create')->middleware('can:purchases.create')->name('create');
+        Route::post('/', 'store')->middleware('can:purchases.create')->name('store');
+        Route::get('/export-pdf', 'exportPdf')->middleware('can:purchases.view')->name('export-pdf');
+        Route::get('/{purchase}', 'show')->middleware('can:purchases.view')->name('show');
+        Route::delete('/{purchase}', 'destroy')->middleware('can:purchases.delete')->name('destroy');
+    });
+    Route::get('/suppliers/{supplier}/balance', [PurchaseController::class, 'supplierBalance'])->name('suppliers.balance');
+
+    // Sales Management & Invoices
+    Route::prefix('/sales')->name('sales.')->controller(\App\Http\Controllers\SaleController::class)->group(function () {
+        Route::get('/', 'index')->middleware('can:sales.view')->name('index');
+        Route::get('/export-pdf', 'exportPdf')->middleware('can:sales.view')->name('export-pdf');
+        Route::get('/{sale}', 'show')->middleware('can:sales.view')->name('show');
+        Route::get('/{sale}/print', 'printInvoice')->middleware('can:sales.view')->name('print');
+        Route::post('/{sale}/payment', 'collectPayment')->middleware('can:sales.collect_payment')->name('payment');
+    });
+
     Route::prefix('/pos')->name('pos.')->middleware('can:sales.create')->controller(PosTerminalController::class)->group(function () {
         Route::get('/', 'page')->name('terminal');
         Route::get('/context', 'context')->name('context');
@@ -193,6 +254,22 @@ Route::prefix('/dashboard')->middleware(['auth'])->group(function () {
         Route::post('/invoices/{sale}/payments', 'collectInvoicePayment')
             ->middleware('can:sales.collect_payment')
             ->name('invoice-payments.store');
+    });
+
+    // Inventory Management
+    Route::prefix('/inventory')->name('inventory.')->controller(\App\Http\Controllers\InventoryController::class)->group(function () {
+        Route::get('/stock-list', 'stockList')->middleware('can:inventory.view')->name('stock-list');
+        Route::get('/product-ledger', 'productLedger')->middleware('can:inventory.view')->name('product-ledger');
+        Route::get('/adjustments', 'adjustments')->middleware('can:inventory.adjust')->name('adjustments');
+        Route::post('/adjustments', 'storeAdjustment')->middleware('can:inventory.adjust')->name('adjustments.store');
+        Route::get('/transfers', 'transfers')->middleware('can:inventory.adjust')->name('transfers');
+        Route::post('/transfers', 'storeTransfer')->middleware('can:inventory.adjust')->name('transfers.store');
+        Route::get('/damages', 'damages')->middleware('can:inventory.adjust')->name('damages');
+        Route::post('/damages', 'storeDamage')->middleware('can:inventory.adjust')->name('damages.store');
+        Route::get('/returns', 'returns')->middleware('can:sales.refund')->name('returns');
+        Route::post('/returns/customer', 'storeCustomerReturn')->middleware('can:sales.refund')->name('returns.customer.store');
+        Route::post('/returns/supplier', 'storeSupplierReturn')->middleware('can:sales.refund')->name('returns.supplier.store');
+        Route::get('/api/product-lots', 'getProductLots')->name('api.product-lots');
     });
 });
 

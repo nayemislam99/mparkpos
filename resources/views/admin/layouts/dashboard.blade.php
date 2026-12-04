@@ -121,14 +121,25 @@
             {{-- Branch dropdown --}}
             <div class="input-group input-group-sm" style="width: auto; min-width: 170px;">
               <span class="input-group-text bg-body-tertiary"><i class="bi bi-shop"></i></span>
-              <select name="branch_id" class="form-select form-select-sm" onchange="document.getElementById('dashboardFilterForm').submit()">
-                <option value="">{{ __('messages.all_branches') }}</option>
-                @foreach ($branches as $b)
-                  <option value="{{ $b->id }}" {{ (string)$selectedBranchId === (string)$b->id ? 'selected' : '' }}>
-                    {{ $b->name }} {{ $b->is_head_office ? '(' . __('messages.head_office') . ')' : '' }}
-                  </option>
-                @endforeach
-              </select>
+              @if (auth()->user()->isBranchUser())
+                <select name="branch_id" class="form-select form-select-sm select2" disabled>
+                  @foreach ($branches as $b)
+                    <option value="{{ $b->id }}" selected>
+                      {{ $b->name }} {{ $b->is_head_office ? '(' . __('messages.head_office') . ')' : '' }}
+                    </option>
+                  @endforeach
+                </select>
+                <input type="hidden" name="branch_id" value="{{ auth()->user()->branch_id }}">
+              @else
+                <select name="branch_id" class="form-select form-select-sm select2" onchange="document.getElementById('dashboardFilterForm').submit()">
+                  <option value="">{{ __('messages.all_branches') }}</option>
+                  @foreach ($branches as $b)
+                    <option value="{{ $b->id }}" {{ (string)$selectedBranchId === (string)$b->id ? 'selected' : '' }}>
+                      {{ $b->name }} {{ $b->is_head_office ? '(' . __('messages.head_office') . ')' : '' }}
+                    </option>
+                  @endforeach
+                </select>
+              @endif
             </div>
 
             {{-- Date filter --}}
